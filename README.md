@@ -13,13 +13,13 @@ Open the board in the game, then:
 
     python3 bot.py 100000
 
-- Stops at 15% battery (`FLOOR=10 python3 bot.py 100000` to change). Pauses at 44 C, resumes at 40 C.
+- Stops at 15% battery (`FLOOR=10 python3 bot.py 100000` to change). No temperature pause.
 - `UNTIL=16:25 python3 bot.py 100000` also stops at that time.
 - Stops at step 250 (`GOAL=300 python3 bot.py 100000` to change).
 - `Ctrl+C` stops it at once. It also stops on an unknown screen and saves it as `s.png`.
 - `python3 bot.py teach row,col,value` teaches it a tile it could not read.
 - `n.sh` takes a screenshot or taps by hand: `./n.sh shot`, `./n.sh do "t x y"`.
-- Reached step 126 on 2026-12-29.
+- Reached step 250 on 2026-12-29.
 
 ## Merge Restaurant (`com.potatoplay.mergerestaurant`)
 Played by hand with `g.sh` (see the comments at its top). Goal: level 10, then keep going.

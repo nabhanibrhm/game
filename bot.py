@@ -52,6 +52,13 @@ class Shell:
         raw = b''.join(struct.pack('<qqHHi', 0, 0, t, c, v) for t, c, v in events)
         return "print -nu3 '%s'" % ''.join('\\0%03o' % x for x in raw)
 
+def keep_frames():
+    """ffmpeg option for one output frame per input frame; new versions dropped -vsync, old ones lack -fps_mode."""
+    helptext = subprocess.run(['ffmpeg', '-hide_banner', '-h', 'full'], stdin=subprocess.DEVNULL, capture_output=True).stdout
+    return ['-fps_mode', 'passthrough'] if b'fps_mode' in helptext else ['-vsync', '0']
+
+KEEP = keep_frames()
+
 class Video:
     def __init__(self):
         self.cv = threading.Condition()
@@ -63,7 +70,7 @@ class Video:
             rec = subprocess.Popen(ADB + ['exec-out', 'screenrecord --output-format=h264 --size 540x1140 --bit-rate 6000000 --time-limit 170 -'],
                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
             ff = subprocess.Popen(['ffmpeg', '-loglevel', 'quiet', '-probesize', '32', '-analyzeduration', '0', '-flags', 'low_delay', '-threads', '1',
-                                   '-f', 'h264', '-i', 'pipe:0', '-vsync', '0', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'],
+                                   '-f', 'h264', '-i', 'pipe:0', *KEEP, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'],
                                   stdin=rec.stdout, stdout=subprocess.PIPE)
             self.procs = [rec, ff]
             while self.alive:
@@ -135,7 +142,13 @@ def match(g, tpls):
 
 def read(im, tpls):
     gs = [glyph(im, i) for i in range(40)]
-    return [match(g, tpls) if g else None for g in gs], gs
+    b = [match(g, tpls) if g else None for g in gs]
+    # Tiles 40 doublings under the highest are long gone, but their letters look like newer ones ('1o' read as '1g').
+    floor = max((v for v in b if v), default=0) >> 40
+    if any(v and v < floor for v in b):
+        near = [t for t in tpls if t['v'] >= floor]
+        b = [match(g, near) if g else None for g in gs]
+    return b, gs
 
 def at_rest(im, cells=range(40)):
     """Those tiles sit in their slots: colour just inside the bottom edge, black in the gap below."""
@@ -260,7 +273,6 @@ def choose(b):
     return best[1], best[2]
 
 # ---------- loop ----------
-HOT, COOL = 44.0, 40.0  # battery temperature: pause at HOT, play again at COOL
 FLOOR = int(os.environ.get('FLOOR', '15'))  # stop for good at this battery percentage
 
 class Game:
@@ -270,7 +282,7 @@ class Game:
         self.seq = 0
         self.shots = self.misses = 0
         self.temp_at = 0.0
-        print('TEMP guard: pause at %.0fC, resume at %.0fC, now %.1fC' % (HOT, COOL, self.temperature()), flush=True)
+        print('TEMP %.1fC, no temperature pause' % self.temperature(), flush=True)
 
     def temperature(self):
         out = self.sh.ask('dumpsys battery | grep -E "level|temperature"')
@@ -282,25 +294,12 @@ class Game:
             raise SystemExit('LOW battery %d%%: stopped for good' % level)
         return int(values['temperature']) / 10
 
-    def cool_down(self):
+    def check_limits(self):
+        """Every 20 s: stop on low battery or at the UNTIL time."""
         if time.time() - self.temp_at < 20:
             return
         self.temp_at = time.time()
-        t = self.temperature()
-        if t < HOT:
-            return
-        print('HOT %.1fC: paused until %.0fC' % (t, COOL), flush=True)
-        self.video.close()  # no screen recording while waiting, so the phone does less work
-        said = time.time()
-        while t > COOL:
-            time.sleep(30)
-            t = self.temperature()
-            if t > COOL and time.time() - said >= 300:
-                said = time.time()
-                print('HOT still %.1fC, still paused' % t, flush=True)
-        self.video, self.seq = Video(), 0
-        time.sleep(2)
-        print('COOL %.1fC: playing again' % t, flush=True)
+        self.temperature()
 
     def learn(self, g, v):
         self.tpls.append(dict(g, v=v))
@@ -399,7 +398,7 @@ class Game:
                 break
             if done >= moves:
                 break
-            self.cool_down()
+            self.check_limits()
             t = time.time()
             pick = choose(b)
             think += time.time() - t
