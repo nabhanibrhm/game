@@ -22,6 +22,7 @@ def stop(msg, im=None):
     raise SystemExit(msg)
 
 UNTIL = os.environ.get('UNTIL')  # optional stop time today, 'HH:MM'
+GOAL = int(os.environ.get('GOAL', '250'))  # stop on reaching this step
 
 # ---------- phone ----------
 class Shell:
@@ -393,6 +394,9 @@ class Game:
             if max(v for v in b if v) > top:
                 top = max(v for v in b if v)
                 print('STEP %d (tile %d) after %d moves, %.0fs, screenshots %d, misses %d' % (top.bit_length() - 9, top, done, time.time() - start, self.shots, self.misses), flush=True)
+            if top.bit_length() - 9 >= GOAL:
+                print('GOAL step %d reached: stopped' % GOAL, flush=True)
+                break
             if done >= moves:
                 break
             self.cool_down()

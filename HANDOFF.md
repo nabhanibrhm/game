@@ -6,7 +6,8 @@
 - Step 135. The goal of step 100 was reached at 13:44. Biggest tile 8k, score 3,263,162.
 - Last run stopped on purpose at 16:25. Battery 70%, 39 C. The board is open in the game.
 - 16,115 gems. None spent, none bought.
-- No goal is set beyond 100. Ask the user how far or until when to play.
+- **Goal now: step 250**, competing with friends' AI. The bot stops there by itself.
+- About 1.35 minutes per step so far, so 115 steps is roughly 2 hours 35 minutes.
 
 **Merge Restaurant** (`com.potatoplay.mergerestaurant`)
 - Level 8, goal 10, then keep going. Last seen: coins 190, gems 168.
@@ -22,7 +23,7 @@ The user says "continue". Then:
 3. Start the bot as a background task: `python3 -u bot.py 100000 > run.log 2>&1`
    (put `UNTIL=HH:MM` in front to stop at a set time).
 4. Watch `run.log` with a monitor on
-   `^STEP|^HOT|^COOL|^LOW|^TIME|^UNCLEAR|^STOPPED|^NO MOVES|^Traceback`.
+   `^STEP|^GOAL|^HOT|^COOL|^LOW|^TIME|^UNCLEAR|^STOPPED|^NO MOVES|^Traceback`.
    Tell the user each new step with the battery level (`adb shell dumpsys battery`).
    Monitors expire after 30 minutes, so re-arm.
 5. On "stop", stop the bot task and the monitor at once.
@@ -37,6 +38,7 @@ Keep answers short, result first.
 | `UNCLEAR`, one tile unread | `python3 bot.py teach row,col,value`. A new record tile is `2 ** (step + 8)`. |
 | `LOW battery` | Expected. Charge first, or set `FLOOR` lower. |
 | `TIME` | Expected, the `UNTIL` time was reached. |
+| `GOAL` | Step 250 reached. Tell the user. |
 | `device offline` | Replug the cable, unlock the phone. |
 
 Popup buttons are learned from files named `pop_<tapX>_<tapY>_<x>_<y>.png`: a half-size crop of the
