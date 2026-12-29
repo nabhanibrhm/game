@@ -1,6 +1,11 @@
-# Handoff, 2026-12-29 22:15
+# Handoff, 2026-12-29 22:35
 
 ## Where things stand
+
+**X2 Puzzle** (`com.unicostudio.x2number`) - **the current game**, against friends' AI
+- Player written tonight: `x2.py`, learned colors in `x2.json`. See "X2 Puzzle" below.
+- The user asked for 2 rounds, then said stop. Game 1 is unfinished (highest tile 256), game 2 not started.
+- Ask first: how is the winner decided (highest score or biggest tile, any time limit)?
 
 **2248** (`com.oakgames.linked2248.numberpuzzle`)
 - **Step 250 reached**, the goal (checked in the game's pause menu). Crown tile 512v, score 10,266 K.
@@ -13,7 +18,25 @@
 - Cleaning closet is level 5. Open orders wanted coins, soap and brush, hammer, paint brush,
   bucket and towel, blue bench. Check the screen, this may be out of date.
 
+## X2 Puzzle
+
+On the work laptop: `git pull`, open the game on the phone, then as a background task
+`python3 -u x2.py > x2.log 2>&1`. `python3 x2.py 40` plays 40 moves only.
+
+- One tap on a column shoots the current tile up. Equal neighbours merge into it (value times 2
+  for each neighbour), columns close up, and merges can chain. 5 columns, 7 rows.
+- In a 40 move test every move came out as `x2.py` predicted. It looks at the current and next tile.
+- Watch `x2.log` for `^MAX|^COLOR|^UNCLEAR|^STOPPED|^NO MOVES|^LOW|^Traceback|^done|moves,`.
+- Tiles are read by color. Colors up to 256 are known; new ones are learned from the merge that made
+  them. `python3 x2.py color R G B value` teaches one by hand.
+- It taps only while the game is in front, and stops with `s.png` when it cannot read the board.
+  Game over screens and popups have not been seen yet, so it has no handling for them.
+- Never tap the video button, the coin "+", or the banner ad at the bottom. Hammer and swap cost coins.
+- Not yet run on the work laptop (WSL).
+
 ## For Claude: how to continue 2248
+
+Only if the user asks for 2248; "continue" on its own now most likely means X2.
 
 The user says "continue". Ask for the new goal step first. Then:
 

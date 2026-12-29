@@ -21,6 +21,14 @@ Open the board in the game, then:
 - `n.sh` takes a screenshot or taps by hand: `./n.sh shot`, `./n.sh do "t x y"`.
 - Reached step 250 on 2026-12-29.
 
+## X2 Puzzle (`com.unicostudio.x2number`)
+Open the game, then:
+
+    python3 x2.py
+
+- `python3 x2.py 40` plays only 40 moves. `Ctrl+C` stops it.
+- It stops on anything it cannot read and saves it as `s.png`. Details are in HANDOFF.md.
+
 ## Merge Restaurant (`com.potatoplay.mergerestaurant`)
 Played by hand with `g.sh` (see the comments at its top). Goal: level 10, then keep going.
 Gems may be used wisely; never top them up.
