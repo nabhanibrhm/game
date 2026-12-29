@@ -1,0 +1,30 @@
+# Phone game bots
+
+Plays Android games over USB with adb. Game progress lives on the phone, so any computer can carry on.
+
+## Setup on a new computer
+- Python 3 with Pillow (`pip install pillow`), `ffmpeg`, and Android platform-tools (`adb`).
+- On WSL with the Windows adb, set `WIN_ADB=/mnt/c/path/to/adb.exe` if it is not in `C:\\src\\android-sdk`.
+- Plug in the phone, unlock it, allow USB debugging. `adb devices` must show `device`.
+- Screen layout and touch device (`/dev/input/event1`) are for an ASUS X01BDA, Android 9, 1080x2280.
+
+## 2248 (`com.oakgames.linked2248.numberpuzzle`)
+Open the board in the game, then:
+
+    python3 bot.py 100000
+
+- Stops at 15% battery (`FLOOR=10 python3 bot.py 100000` to change). Pauses at 44 C, resumes at 40 C.
+- `Ctrl+C` stops it at once. It also stops on an unknown screen and saves it as `s.png`.
+- `python3 bot.py teach row,col,value` teaches it a tile it could not read.
+- `n.sh` takes a screenshot or taps by hand: `./n.sh shot`, `./n.sh do "t x y"`.
+- Reached step 126 on 2026-12-29.
+
+## Merge Restaurant (`com.potatoplay.mergerestaurant`)
+Played by hand with `g.sh` (see the comments at its top). Goal: level 10, then keep going.
+Gems may be used wisely; never top them up.
+
+## Rules
+- Never buy anything with real money. Do not start video ads.
+- Only touch the game, and only while it is in front.
+- Close forced full-screen ads with Back, without tapping inside them.
+- Delete screenshots after use. Stop at once when told to.
