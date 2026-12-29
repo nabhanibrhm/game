@@ -1,11 +1,11 @@
-# Handoff, 2026-12-29 22:35
+# Handoff, 2026-12-30 05:15
 
 ## Where things stand
 
 **X2 Puzzle** (`com.unicostudio.x2number`) - **the current game**, against friends' AI
-- Player written tonight: `x2.py`, learned colors in `x2.json`. See "X2 Puzzle" below.
-- The user asked for 2 rounds, then said stop. Game 1 is unfinished (highest tile 256), game 2 not started.
-- Ask first: how is the winner decided (highest score or biggest tile, any time limit)?
+- **Goal: step 100.** Now at step 8 (record tile 64K). Stopped on the user's "stop".
+- The board is open in the game. Battery 98%, 42 C, on the laptop's USB.
+- `x2.py` now reads live video and sends raw touches, about 1.4 to 1.5 s per move.
 
 **2248** (`com.oakgames.linked2248.numberpuzzle`)
 - **Step 250 reached**, the goal (checked in the game's pause menu). Crown tile 512v, score 10,266 K.
@@ -20,19 +20,42 @@
 
 ## X2 Puzzle
 
-On the work laptop: `git pull`, open the game on the phone, then as a background task
-`python3 -u x2.py > x2.log 2>&1`. `python3 x2.py 40` plays 40 moves only.
+To continue: `git pull`, open the game on the phone, tap Play so the board shows, then start
+`python3 -u x2.py > x2.log 2>&1` as a background task (`python` on the Windows laptop).
+`python3 x2.py 40` plays 40 moves only. `GOAL=120` changes the goal step (default 100).
 
 - One tap on a column shoots the current tile up. Equal neighbours merge into it (value times 2
-  for each neighbour), columns close up, and merges can chain. 5 columns, 7 rows.
-- In a 40 move test every move came out as `x2.py` predicted. It looks at the current and next tile.
-- Watch `x2.log` for `^MAX|^COLOR|^UNCLEAR|^STOPPED|^NO MOVES|^LOW|^Traceback|^done|moves,`.
-- Tiles are read by color. Colors up to 256 are known; new ones are learned from the merge that made
-  them. `python3 x2.py color R G B value` teaches one by hand.
+  for each neighbour, so three equal tiles jump two steps), columns close up, and merges chain.
+  5 columns, 7 rows. The next tile is sometimes hidden as "?".
+- Step `s` is the `2 ** (s + 8)` tile: 512 is step 1, 64K is step 8.
+- Watch `x2.log` with a monitor on
+  `^STEP|^GOAL|^COLOR|^UNCLEAR|^STOPPED|^NO MOVES|^LOW|^Traceback|^done|00 moves,|Error`.
+  Monitors expire after 30 minutes, so re-arm. On "stop", stop the player and the monitor at once.
+- Tiles are read by color (`x2.json`, known up to 64K). A new record color is learned from the move
+  that made it. `python3 x2.py color R G B value` teaches one by hand. Check the label in `s.png`
+  first: never assume a new color is just double the old record.
 - It taps only while the game is in front, and stops with `s.png` when it cannot read the board.
-  Game over screens and popups have not been seen yet, so it has no handling for them.
-- Never tap the video button, the coin "+", or the banner ad at the bottom. Hammer and swap cost coins.
-- Not yet run on the work laptop (WSL).
+
+### When it stops
+
+| Message | What to do |
+|---|---|
+| `UNCLEAR: no board on screen` | A new popup. Add its close button, see below, and restart. |
+| `UNCLEAR: unknown colors` | Read the label in `s.png`, teach the color, restart. |
+| `OSError` / `no devices` | The USB link dropped. Check `adb devices` and restart. |
+| `GOAL` | Goal step reached. Tell the user. |
+
+Popups seen and handled: Happy Hour and Score Rush (X), "Double it" and step reached
+("No Thanks"), record share (X), block eliminated (OK). Game over has not been seen.
+
+A popup button is a file `x2pop_<tapX>_<tapY>_<x>_<y>.png`: a half-size crop of the button, where
+`x,y` is its top-left corner on the screen. In the `s.png` saved by `x2.py`, screen `x = 2 * px`
+and `y = 2 * py + 250`.
+
+Never tap the video button, "Claim", "Share", the coin "+" or price buttons, or the banner ad.
+Hammer and swap cost coins.
+
+The video version has only run on the Windows laptop, not yet on the work laptop (WSL).
 
 ## For Claude: how to continue 2248
 

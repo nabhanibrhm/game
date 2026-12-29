@@ -22,11 +22,11 @@ Open the board in the game, then:
 - Reached step 250 on 2026-12-29.
 
 ## X2 Puzzle (`com.unicostudio.x2number`)
-Open the game, then:
+Open the board (tap Play), then:
 
     python3 x2.py
 
-- `python3 x2.py 40` plays only 40 moves. `Ctrl+C` stops it.
+- `python3 x2.py 40` plays only 40 moves. `Ctrl+C` stops it. It stops at step 100 (`GOAL=120` to change).
 - It stops on anything it cannot read and saves it as `s.png`. Details are in HANDOFF.md.
 
 ## Merge Restaurant (`com.potatoplay.mergerestaurant`)

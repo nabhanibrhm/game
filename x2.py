@@ -1,4 +1,4 @@
-"""X2 Puzzle player (com.unicostudio.x2number): read the board from a screenshot, tap one column.
+"""X2 Puzzle player (com.unicostudio.x2number): read the board from live video, tap one column.
 
     python x2.py [moves]     plays the game on screen until something it cannot read appears
 
@@ -6,20 +6,33 @@ Stops (saving s.png) on a game over screen, a popup or a new tile color.
 `python x2.py color R G B value` teaches it a color.
 """
 import gzip, json, math, os, subprocess, sys, time
-from PIL import Image
-from bot import ADB, Shell
+from PIL import Image, ImageChops, ImageStat
+from bot import ADB, Shell, Video
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = 'com.unicostudio.x2number/com.unity3d.player.UnityPlayerActivity'
 COLORS = os.path.join(HERE, 'x2.json')
-Y0, H = 250, 1550
+Y0, H = 250, 1750
+GOAL = int(os.environ.get('GOAL', '100'))  # step s is the 2 ** (s + 8) tile
 GRAB = 'screencap | tail -c +%d | head -c %d | gzip -1' % (16 + 1080 * Y0 * 4 + 1, 1080 * H * 4)
 XS = [174, 356, 540, 724, 910]
 YS = [344 + 184 * r for r in range(7)]
 ROWS = len(YS)
 EMPTY = (50, 56, 92)
+HIDDEN = (71, 73, 70)  # the next tile is sometimes shown as "?"
 CURRENT, NEXT = (488, 1616), (682, 1602)
+TOL = 22  # video colors are up to about 12 off the screenshot ones
 SPAWN = [(2, .25), (4, .25), (8, .2), (16, .15), (32, .1), (64, .05)]  # guess, only for looking ahead
+
+# Popup close buttons, x2pop_<tapX>_<tapY>_<x>_<y>.png: a half-size crop whose top-left corner is at x,y.
+POPUPS = [(Image.open(os.path.join(HERE, n)).convert('RGB'), list(map(int, n[6:-4].split('_'))))
+          for n in os.listdir(HERE) if n.startswith('x2pop_')]
+
+def popup(im):
+    for ref, (tx, ty, x, y) in POPUPS:
+        a = im.crop((x, y - Y0, x + ref.width * 2, y - Y0 + ref.height * 2)).resize(ref.size)
+        if sum(ImageStat.Stat(ImageChops.difference(a, ref)).mean) / 3 < 10:
+            return tx, ty
 
 def dist(a, b):
     return sum(abs(x - y) for x, y in zip(a, b))
@@ -80,10 +93,14 @@ def value(cols):
                 s += 0.6
     return s
 
+def resting(cols):
+    """No two equal neighbours: a board that still has some is in the middle of merging."""
+    return not any(merge_at([col[:] for col in cols], c, r) for c in range(5) for r in range(len(cols[c])))
+
 def best_after(cols, v):
     return max((value(n) + 0.02 * g for n, g in filter(None, (shoot(cols, c, v) for c in range(5)))), default=-500.0)
 
-def choose(cols, cur, nxt):
+def choose(cols, cur, nxt, base=2):
     best = None
     for c in range(5):
         first = shoot(cols, c, cur)
@@ -97,7 +114,7 @@ def choose(cols, cur, nxt):
                 second.append((value(res[0]) + 0.02 * res[1], res))
         second.sort(key=lambda x: x[0], reverse=True)
         top = max(max(x) for x in cols + b1 if x)
-        third = max((sum(p * best_after(res[0], w) for w, p in SPAWN if w <= max(top, 8))
+        third = max((sum(p * best_after(res[0], w) for w, p in ((base * k // 2, q) for k, q in SPAWN) if w <= max(top, 8))
                      + 0.02 * res[1] for _, res in second[:3]), default=-1000.0)
         score = third + 0.02 * g1 + 0.3 * value(b1)
         if best is None or score > best[0]:
@@ -113,23 +130,46 @@ def screencap():
         time.sleep(1)
     raise SystemExit('STOPPED: screenshot failed')
 
-def read(im, colors):
-    """Columns, current and next tile. A tile with an unknown color is its (r, g, b); None if not a board."""
-    def cell(x, y):
+class Eyes(Video):
+    """bot.py's video stream, cropped to this game's board."""
+    def get(self, after, timeout):
+        with self.cv:
+            self.cv.wait_for(lambda: self.seq > after, timeout)
+            seq, d = self.seq, self.data
+        if d is None:
+            return seq, None
+        half = Image.frombytes('RGB', (540, 1140), d).crop((0, Y0 // 2, 540, (Y0 + H) // 2))
+        return seq, half.resize((1080, H), Image.NEAREST)
+
+def read(im, colors, expect=None, cur=None, top=0):
+    """Columns, current and next tile. A tile with an unknown color is its (r, g, b); None if not a board.
+    Colors may repeat for large values, so the expected value wins, then the largest one not above top."""
+    def cell(x, y, hint=None):
         p = im.getpixel((x, y - Y0))
         if dist(p, EMPTY) < 10:
             return 0
-        d, v = min(((dist(p, rgb), v) for v, rgb in colors.items()), default=(999, 0))
-        return v if d < 16 else p
+        # A shine or a star can cover one spot of a tile, so try other spots until a color is known.
+        for dx, dy in ((0, 0), (16, 70), (136, 70), (152, 0)):
+            q = im.getpixel((x + dx, y - Y0 + dy))
+            same = [v for v, rgb in colors.items() if dist(q, rgb) < TOL]
+            if same:
+                break
+        if hint in same or (hint and top > 8 and hint >= top and hint in colors):
+            return hint  # the record tile glows, which shifts its color in the video
+        if not same or (hint and hint not in colors):
+            return p
+        return max([v for v in same if v <= top] or same)
     cols = []
-    for x in XS:
-        col = [cell(x - 60, y - 60) for y in YS]
-        n = next((i for i, v in enumerate(col) if v == 0), ROWS)
+    for i, x in enumerate(XS):
+        col = [cell(x - 76, y - 20, expect[i][r] if expect and r < len(expect[i]) else None) for r, y in enumerate(YS)]
+        n = next((k for k, v in enumerate(col) if v == 0), ROWS)
         if any(col[n:]):
             return None
         cols.append(col[:n])
-    cur, nxt = cell(*CURRENT), cell(*NEXT)
-    return (cols, cur, nxt) if cur and nxt else None
+    now, nxt = cell(*CURRENT, cur), cell(*NEXT)
+    if isinstance(nxt, tuple) and dist(nxt, HIDDEN) < TOL:
+        nxt = -1
+    return (cols, now, nxt) if now and nxt else None
 
 def load():
     if os.path.exists(COLORS):
@@ -167,47 +207,105 @@ def stop(msg, im):
         im.resize((540, H // 2)).save(os.path.join(HERE, 's.png'))
     raise SystemExit(msg)
 
-def play(moves):
-    sh, colors = Shell(), load()
-    expect, top, done, surprises, start = None, 0, 0, 0, time.time()
-    while done < moves:
-        last, t0 = None, time.time()
+def tap(sh, x, y):
+    """A raw touch (much faster than `input tap`), only while the game is in front."""
+    down = sh.events([(3, 47, 0), (3, 57, int(time.time() * 10) % 60000), (1, 330, 1), (3, 48, 8), (3, 58, 100),
+                      (3, 53, x * 2 // 3), (3, 54, y * 2 // 3), (0, 0, 0)])
+    up = sh.events([(3, 57, -1), (1, 330, 0), (0, 0, 0)])
+    out = sh.ask('if dumpsys activity activities | grep mResumedActivity | grep -q %s; then %s; sleep 0.03; %s; else echo NOTFRONT; fi'
+                 % (GAME, down, up))
+    if 'NOTFRONT' in out:
+        stop('STOPPED: game not in front', None)
+
+class Game:
+    def __init__(self):
+        self.sh, self.video, self.colors = Shell(), Eyes(), load()
+        self.seq, self.top, self.predicted = 0, 0, None
+
+    def settle(self, expect, cur):
+        """The board once it stands still: from video, or from an exact screenshot when that stalls."""
+        t0, last, since, shot_at = time.time(), None, 0.0, 1.5
         while True:
-            im = screencap()
-            state = read(im, colors)
-            if state and state == last:
-                if not unknowns(state):
-                    break
-                if learn(state, expect, colors):
-                    last = None
-                    continue
-            last = state
-            if time.time() - t0 > 12:
-                stop('UNCLEAR: %s' % ('unknown colors %s' % sorted(set(unknowns(state))) if state else 'no board on screen'), im)
-        cols, cur, nxt = state
-        if expect is not None and cols != expect:
-            surprises += 1
-            if os.environ.get('DBG'):
-                print('surprise: expected %s got %s' % (expect, cols), flush=True)
-        high = max([x for c in cols for x in c] + [cur])
-        if high > top:
-            top = high
-            print('MAX %d after %d moves' % (top, done), flush=True)
-        pick = choose(cols, cur, nxt)
-        if not pick:
-            stop('NO MOVES after %d moves, highest %d' % (done, top), im)
-        col, expect = pick
-        out = sh.ask('if dumpsys activity activities | grep mResumedActivity | grep -q %s; then input tap %d 1000; else echo NOTFRONT; fi' % (GAME, XS[col]))
-        if 'NOTFRONT' in out:
-            stop('STOPPED: game not in front', None)
-        done += 1
-        if done % 50 == 0:
-            level = sh.ask('dumpsys battery | grep level').split()[-1]
-            print('%d moves, %.1fs per move, highest %d, tiles %d, surprises %d, battery %s%%'
-                  % (done, (time.time() - start) / done, top, sum(map(len, cols)), surprises, level), flush=True)
-            if int(level) <= 15:
-                raise SystemExit('LOW battery %s%%: stopped' % level)
-    print('done %d moves, highest %d' % (done, top), flush=True)
+            self.seq, im = self.video.get(self.seq, 0.05)
+            waited = time.time() - t0
+            exact = waited > shot_at
+            if exact:
+                im, shot_at = screencap(), waited + 1.0
+            if im is None:
+                continue
+            hit = popup(im) if exact else None
+            if hit:
+                print('popup: tap %d %d' % hit, flush=True)
+                tap(self.sh, *hit)
+                time.sleep(1)
+                t0, shot_at, last = time.time(), 1.5, None
+                continue
+            if waited > 3:
+                expect, cur = None, None  # the move went otherwise: read by color alone
+            state = read(im, self.colors, expect, cur, self.top)
+            if state != last:
+                last, since = state, time.time()
+            still = time.time() - since
+            if state and not unknowns(state):
+                if expect is not None and state[0] == expect and cur in (None, state[1]) and (exact or still >= (0.3 if cur is None else 0.04)):
+                    return state
+                if ((exact and waited > 1.5) or still >= 0.6) and (waited > 4 or resting(state[0])):
+                    return state
+            elif state and exact and learn(state, expect, self.colors):
+                last = None
+                continue
+            elif state and exact and waited > 4 and self.new_record(state):
+                last = None
+                continue
+            if waited > 12:
+                stop('UNCLEAR: %s' % ('unknown colors %s' % sorted(set(unknowns(state))) if state else 'no board on screen'),
+                     screencap())
+
+    def new_record(self, state):
+        """Name a new record tile by what the last move should have made there. Three or more tiles can
+        merge at once, so it may be several doublings above the old record: never guess it."""
+        found = {(state[0][i][r], col[r]) for i, col in enumerate(self.predicted or []) for r in range(len(col))
+                 if r < len(state[0][i]) and isinstance(state[0][i][r], tuple)}
+        if len(found) != 1:
+            return False
+        p, v = found.pop()
+        if v <= self.top or v in self.colors or any(dist(p, rgb) < 60 for rgb in self.colors.values()):
+            return False
+        self.colors[v] = p
+        save(self.colors)
+        print('COLOR %d is %s' % (v, p), flush=True)
+        return True
+
+    def play(self, moves):
+        expect, cur, done, surprises, spawned, start = None, None, 0, 0, [], time.time()
+        while done < moves:
+            cols, now, nxt = self.settle(expect, cur)
+            if expect is not None and cols != expect:
+                surprises += 1
+                if os.environ.get('DBG'):
+                    print('surprise: expected %s got %s' % (expect, cols), flush=True)
+            high = max([x for c in cols for x in c] + [now])
+            if high > self.top:
+                self.top = high
+                print('STEP %d, MAX %d after %d moves' % (high.bit_length() - 9, high, done), flush=True)
+            if self.top >= 2 ** (GOAL + 8):
+                print('GOAL step %d reached: stopped' % GOAL, flush=True)
+                break
+            spawned = (spawned + [now])[-60:]
+            pick = choose(cols, now, nxt if nxt > 0 else min(spawned), min(spawned))
+            if not pick:
+                stop('NO MOVES after %d moves, highest %d' % (done, self.top), screencap())
+            col, expect = pick
+            self.predicted = expect
+            tap(self.sh, XS[col], 1000)
+            cur, done = nxt if nxt > 0 else None, done + 1
+            if done % 50 == 0:
+                level = self.sh.ask('dumpsys battery | grep level').split()[-1]
+                print('%d moves, %.2fs per move, highest %d, tiles %d, surprises %d, battery %s%%'
+                      % (done, (time.time() - start) / done, self.top, sum(map(len, cols)), surprises, level), flush=True)
+                if int(level) <= 15:
+                    raise SystemExit('LOW battery %s%%: stopped' % level)
+        print('done %d moves in %.0fs, highest %d, surprises %d' % (done, time.time() - start, self.top, surprises), flush=True)
 
 if __name__ == '__main__':
     if sys.argv[1:2] == ['color']:
@@ -216,4 +314,8 @@ if __name__ == '__main__':
         colors[v] = (r, g, b)
         save(colors)
     else:
-        play(int(sys.argv[1]) if len(sys.argv) > 1 else 100000)
+        game = Game()
+        try:
+            game.play(int(sys.argv[1]) if len(sys.argv) > 1 else 100000)
+        finally:
+            game.video.close()
