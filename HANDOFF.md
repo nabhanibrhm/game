@@ -1,11 +1,12 @@
-# Handoff, 2026-12-29
+# Handoff, 2026-12-29 16:25
 
 ## Where things stand
 
 **2248** (`com.oakgames.linked2248.numberpuzzle`)
-- Step 126. The goal of step 100 is reached.
-- Last run stopped on purpose at 15% battery.
-- About 3,000+ gems. None spent, none bought.
+- Step 135. The goal of step 100 was reached at 13:44. Biggest tile 8k, score 3,263,162.
+- Last run stopped on purpose at 16:25. Battery 70%, 39 C. The board is open in the game.
+- 16,115 gems. None spent, none bought.
+- No goal is set beyond 100. Ask the user how far or until when to play.
 
 **Merge Restaurant** (`com.potatoplay.mergerestaurant`)
 - Level 8, goal 10, then keep going. Last seen: coins 190, gems 168.
@@ -19,8 +20,9 @@ The user says "continue". Then:
 1. `adb devices` must show `device`. Run `./n.sh shot`, look at `s.png`, delete it.
 2. On the home menu, open the board: `./n.sh do "t 540 1524 4"`.
 3. Start the bot as a background task: `python3 -u bot.py 100000 > run.log 2>&1`
+   (put `UNTIL=HH:MM` in front to stop at a set time).
 4. Watch `run.log` with a monitor on
-   `^STEP|^HOT|^COOL|^LOW|^UNCLEAR|^STOPPED|^NO MOVES|^Traceback`.
+   `^STEP|^HOT|^COOL|^LOW|^TIME|^UNCLEAR|^STOPPED|^NO MOVES|^Traceback`.
    Tell the user each new step with the battery level (`adb shell dumpsys battery`).
    Monitors expire after 30 minutes, so re-arm.
 5. On "stop", stop the bot task and the monitor at once.
@@ -34,6 +36,7 @@ Keep answers short, result first.
 | `UNCLEAR`, popup in `s.png` | Close it with its X. Never tap Share, Submit, video or purchase buttons. |
 | `UNCLEAR`, one tile unread | `python3 bot.py teach row,col,value`. A new record tile is `2 ** (step + 8)`. |
 | `LOW battery` | Expected. Charge first, or set `FLOOR` lower. |
+| `TIME` | Expected, the `UNTIL` time was reached. |
 | `device offline` | Replug the cable, unlock the phone. |
 
 Popup buttons are learned from files named `pop_<tapX>_<tapY>_<x>_<y>.png`: a half-size crop of the
@@ -56,5 +59,7 @@ screen `x = 2 * px` and `y = 2 * py + 330`.
 
 ## Not tested
 
-The paths were changed for portability after the last run, and none of it has run on the laptop.
-`n.sh` and `g.sh` need `bash` and `timeout` (on macOS, install coreutils).
+The portable `bot.py` and `n.sh` ran fine on the WSL work computer (16:13 to 16:25).
+Nothing has run on the laptop yet, and plain `adb` (without the WSL path) is untested.
+`g.sh` has not run since the paths changed. `n.sh` and `g.sh` need `bash` and `timeout`
+(on macOS, install coreutils).

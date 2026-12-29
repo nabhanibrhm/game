@@ -21,6 +21,8 @@ def stop(msg, im=None):
         im.resize((540, H // 2)).save(os.path.join(HERE, 's.png'))
     raise SystemExit(msg)
 
+UNTIL = os.environ.get('UNTIL')  # optional stop time today, 'HH:MM'
+
 # ---------- phone ----------
 class Shell:
     def __init__(self):
@@ -271,6 +273,8 @@ class Game:
 
     def temperature(self):
         out = self.sh.ask('dumpsys battery | grep -E "level|temperature"')
+        if UNTIL and time.strftime('%H:%M') >= UNTIL:
+            raise SystemExit('TIME %s reached: stopped' % UNTIL)
         values = dict(line.split(':') for line in out.splitlines())
         level = int(values['level'])
         if level <= FLOOR:
