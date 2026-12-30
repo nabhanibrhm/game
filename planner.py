@@ -128,6 +128,38 @@ def solve(b, seconds):
         b = after(b, pair)
     return line
 
+def turns(pair, top, k, down):
+    """(scrolls, view after it) for a pair on a board of which rows < top show in the top view and rows >= k in the bottom one."""
+    for d in (down, not down):
+        if all(r >= k if d else r < top for r, c in pair):
+            return int(d != down), d
+    return (1, not down) if any(r >= k if down else r < top for r, c in pair) else (2, down)
+
+def regroup(line, top, k, down):
+    """The same matches in the order that scrolls least, up to the first that may empty a row (rows move up then)."""
+    n = next((i for i, (b, pair) in enumerate(line) if empties(b, pair)), len(line))
+    cells = [q for _, pair in line[:n] for q in pair]
+    if n < 2 or len(set(cells)) < len(cells):  # a number used twice: keep the order
+        return line
+    best = [None, None]
+    def go(b, left, cost, view, out):
+        if best[0] is not None and cost >= best[0]:
+            return
+        if not left:
+            if n < len(line):
+                if line[n][1] not in pairs(b) or b != line[n][0]:
+                    return
+                cost += turns(line[n][1], top, k, view)[0]
+            if best[0] is None or cost < best[0]:
+                best[:] = cost, out
+            return
+        can = set(pairs(b))
+        for t, i in sorted((turns(line[i][1], top, k, view), i) for i in left):
+            if line[i][1] in can and not empties(b, line[i][1]):
+                go(after(b, line[i][1]), [j for j in left if j != i], cost + t[0], t[1], out + [(b, line[i][1])])
+    go(line[0][0], list(range(n)), 0, down, [])
+    return best[1] + line[n:] if best[1] else line
+
 # Planning in Python only, as it was in nummatch.py
 
 def freed(b, pair):

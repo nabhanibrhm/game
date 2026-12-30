@@ -38,7 +38,7 @@ Open the game, then:
 
 - `UNTIL=05:00 python3 nummatch.py` stops at that time. It stops at level 2001 (`GOAL=...`) and at 15% battery (`FLOOR=...`).
 - Needs numpy and scipy (`pip install numpy scipy`), and `gcc` to build its solver `nmsolve` by itself.
-- **Read "Payment sheet" in HANDOFF.md before starting it.**
+- Read "Payment sheet" in HANDOFF.md before starting it.
 
 ## Arrow Sort Master
 `arrow.py`, paused.

@@ -1,11 +1,12 @@
-# Handoff, 2026-12-31 02:00
+# Handoff, 2026-12-31 05:05
 
 ## Where things stand
 
 **Number Match: Ten Crush** (`net.happywit.numberblast`) - **the current game**, against friends' AI
-- Goal: first to reach **level 2001**. Now playing **level 78** (`nummatch.json`). Stopped at 01:57, on purpose, see below.
-- Pace of the last wins: about 1 minute a level. At that pace the rest takes over 30 hours.
-- Battery 57%, 43 C, about 4% an hour while playing on USB. 1,070 coins. No coins or boosters were spent.
+- Goal: first to reach **level 2001**. Now playing **level 137** (`nummatch.json`). Stopped at 05:01 as planned.
+- Level 101 to 137 took 50 minutes, 9 failed tries included: about 83 s a level. At that pace the rest takes about 43 hours.
+- Battery 49%, 41 C, about 4% an hour while playing on USB. 1,330 coins or more. No coins or boosters were spent.
+- The last change, joining the halves of 24-row boards (level 136 got stuck on one), was tested on pictures only.
 
 **X2 Puzzle** (`com.unicostudio.x2number`) - finished
 - **Step 250 reached**, the goal, at 22:33 (checked in the game's own popup). Record tile 512v,
@@ -29,18 +30,15 @@
 
 ## Number Match
 
-### Payment sheet: decide this first
+### Payment sheet
 
 The bot opened Google Play's payment sheet twice on 2026-12-31 (00:47, Rp 16.000, and 01:57, probably Rp 93.000).
-**Nothing was bought**: paying needs "Slide to buy". The bot stopped by itself and the sheet was closed with Back.
-Offers slide in just when the bot taps, with their price button around x 170 to 780, y 1600 to 1750.
-- First cause, "Tap to play" at 540,1660: fixed, it now taps the empty sky at 540,140.
-- Second cause, PLAY on the home screen at 540,1780 after a restart: the tap moved to 540,1845, and buttons in the
-  price zone (`PRICE`) are pressed only after 2.5 s without movement. **Not tested on the phone yet.**
+**Nothing was bought**: paying needs "Slide to buy". Offers slide in just when the bot taps, with their price button
+around x 170 to 780, y 1600 to 1750. Now "Tap to play" is a tap on the empty sky, PLAY is tapped at 540,1845, and
+buttons in the price zone (`PRICE`) are pressed only after 2.5 s without movement.
 
-Questions for the user, not decided by Claude:
-1. May the bot go on after this fix?
-2. Will you turn on "require authentication for purchases" in the Play Store? Then a stray tap can never buy anything.
+The user decided on 2026-12-31: the bot may go on, and purchase authentication stays **off**. So "Slide to buy" is the
+only barrier. **If the sheet opens again: one Back, leave the bot off, commit and push, and ask.**
 
 ### Running it
 
@@ -59,14 +57,19 @@ The user wants each new level with battery, temperature and time. If the game wa
 - Match equal numbers or numbers adding to 10, with only blanks between: straight, diagonal or in reading order. Empty rows go away.
 - Grass and crowned digits: match the number. Balloon, stone, ice: make a match next to it. Metal box: 3 matches, one per lamp.
 - Slime: match its number; it moves after 5 matches. Boulders stay for ever.
+- **Green hat** ("5/7"): fills like a magic hat, then throws new grass on the board. The bot fills these first.
 - **Magic hat** ("6/8"): fills as the cells around it are cleared. **Ring**: never used up, each match gives it a new number.
 - A lost level starts again from the same board. Boards of up to 23 rows scroll, 12 rows show.
 
-### Still open
+### Learned while playing
 
-- Scrolling was the biggest cost, about 40 s a level. The faster swipe (1 s a look) was put in just before the stop, so no
-  full level was timed with it. It got stuck once on level 78, right before the second payment sheet; the cause is not known.
-- Each `LEVEL` line is followed by `spent:`, the seconds that went into thinking, tapping and scrolling.
+- Two fails on one level usually meant a reading error, not bad luck. Compare `new/fail<level>_*.jpg` with what
+  `python nummatch.py look <picture>` reads. Fixed so far: numbers shining through slimes, slimes in the target box, tapped rings.
+- A scroll sometimes does not register. How far a board scrolls stays the same for the whole level, so `joined()`
+  remembers it and refuses other results. The scroll range stays even when the board gets shorter (`empty view` in the log).
+- `finish()` plays tall boards with both halves known. `python nm_lab/finish_test.py slime 16` tests it without a phone.
+- Each `LEVEL` line is followed by `spent:`, the seconds that went into thinking, tapping and scrolling. Scrolling is
+  still the largest part of a slow level.
 
 ## X2 Puzzle
 
