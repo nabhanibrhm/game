@@ -1,8 +1,13 @@
-# Handoff, 2026-12-30 22:35
+# Handoff, 2026-12-31 02:00
 
 ## Where things stand
 
-**X2 Puzzle** (`com.unicostudio.x2number`) - **the current game**, against friends' AI
+**Number Match: Ten Crush** (`net.happywit.numberblast`) - **the current game**, against friends' AI
+- Goal: first to reach **level 2001**. Now playing **level 78** (`nummatch.json`). Stopped at 01:57, on purpose, see below.
+- Pace of the last wins: about 1 minute a level. At that pace the rest takes over 30 hours.
+- Battery 57%, 43 C, about 4% an hour while playing on USB. 1,070 coins. No coins or boosters were spent.
+
+**X2 Puzzle** (`com.unicostudio.x2number`) - finished
 - **Step 250 reached**, the goal, at 22:33 (checked in the game's own popup). Record tile 512v,
   score 20,760,120. Step 111 to 250 took about 4 hours.
 - No new goal yet. The player stops at once unless `GOAL` is set higher.
@@ -21,6 +26,47 @@
 - Level 8, goal 10, then keep going. Last seen: coins 190, gems 168.
 - Cleaning closet is level 5. Open orders wanted coins, soap and brush, hammer, paint brush,
   bucket and towel, blue bench. Check the screen, this may be out of date.
+
+## Number Match
+
+### Payment sheet: decide this first
+
+The bot opened Google Play's payment sheet twice on 2026-12-31 (00:47, Rp 16.000, and 01:57, probably Rp 93.000).
+**Nothing was bought**: paying needs "Slide to buy". The bot stopped by itself and the sheet was closed with Back.
+Offers slide in just when the bot taps, with their price button around x 170 to 780, y 1600 to 1750.
+- First cause, "Tap to play" at 540,1660: fixed, it now taps the empty sky at 540,140.
+- Second cause, PLAY on the home screen at 540,1780 after a restart: the tap moved to 540,1845, and buttons in the
+  price zone (`PRICE`) are pressed only after 2.5 s without movement. **Not tested on the phone yet.**
+
+Questions for the user, not decided by Claude:
+1. May the bot go on after this fix?
+2. Will you turn on "require authentication for purchases" in the Play Store? Then a stray tap can never buy anything.
+
+### Running it
+
+`UNTIL=HH:MM python3 -u nummatch.py > num.log 2>&1` as a background task (`python` on the Windows laptop). On WSL:
+`pip install numpy scipy`, and `gcc` must be there, else the solver falls back to slow, much weaker Python planning.
+The Linux build is untested. Watch `num.log` for `^LEVEL|^FAILED|^RESCUE|^UNCLEAR|^STOPPED|^TIME|^LOW|Traceback|Error`.
+The user wants each new level with battery, temperature and time. If the game was played by hand, set the level in `nummatch.json`.
+
+- `nummatch.py` reads the screen and taps. `planner.py` picks matches with `nmsolve.c`, which plays the level to its end in
+  memory. `python nm_lab/sim.py new 70000 15 3` measures it on simulated levels: 62% won against 22% for the old planning.
+- `new/` collects pictures of new screens, failed tries and restarts. Look there when it is stuck, and delete them after.
+- Another app in front stops it at once. Three restarts without a win stop it with `UNCLEAR`.
+
+### Rules of the game
+
+- Match equal numbers or numbers adding to 10, with only blanks between: straight, diagonal or in reading order. Empty rows go away.
+- Grass and crowned digits: match the number. Balloon, stone, ice: make a match next to it. Metal box: 3 matches, one per lamp.
+- Slime: match its number; it moves after 5 matches. Boulders stay for ever.
+- **Magic hat** ("6/8"): fills as the cells around it are cleared. **Ring**: never used up, each match gives it a new number.
+- A lost level starts again from the same board. Boards of up to 23 rows scroll, 12 rows show.
+
+### Still open
+
+- Scrolling was the biggest cost, about 40 s a level. The faster swipe (1 s a look) was put in just before the stop, so no
+  full level was timed with it. It got stuck once on level 78, right before the second payment sheet; the cause is not known.
+- Each `LEVEL` line is followed by `spent:`, the seconds that went into thinking, tapping and scrolling.
 
 ## X2 Puzzle
 

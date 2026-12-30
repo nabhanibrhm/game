@@ -2,3 +2,7 @@ s.png
 s_full.png
 *.log
 __pycache__/
+nmsolve
+nmsolve.exe
+new/
+nm_lab/res_*.json

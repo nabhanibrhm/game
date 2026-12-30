@@ -31,6 +31,18 @@ Open the board (tap Play), then:
 - Reached step 100 and step 250 on 2026-12-30.
 - It stops on anything it cannot read and saves it as `s.png`. Details are in HANDOFF.md.
 
+## Number Match: Ten Crush (`net.happywit.numberblast`)
+Open the game, then:
+
+    python3 nummatch.py
+
+- `UNTIL=05:00 python3 nummatch.py` stops at that time. It stops at level 2001 (`GOAL=...`) and at 15% battery (`FLOOR=...`).
+- Needs numpy and scipy (`pip install numpy scipy`), and `gcc` to build its solver `nmsolve` by itself.
+- **Read "Payment sheet" in HANDOFF.md before starting it.**
+
+## Arrow Sort Master
+`arrow.py`, paused.
+
 ## Merge Restaurant (`com.potatoplay.mergerestaurant`)
 Played by hand with `g.sh` (see the comments at its top). Goal: level 10, then keep going.
 Gems may be used wisely; never top them up.
