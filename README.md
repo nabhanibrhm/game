@@ -28,7 +28,7 @@ Open the board (tap Play), then:
 
 - `python3 x2.py 40` plays only 40 moves. `Ctrl+C` stops it. It stops at step 250 (`GOAL=300` to change).
 - It needs `x2value.bin`, the learned table it picks moves with.
-- Reached step 100 on 2026-12-30.
+- Reached step 100 and step 250 on 2026-12-30.
 - It stops on anything it cannot read and saves it as `s.png`. Details are in HANDOFF.md.
 
 ## Merge Restaurant (`com.potatoplay.mergerestaurant`)

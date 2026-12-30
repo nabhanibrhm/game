@@ -148,7 +148,20 @@ def screencap():
     raise SystemExit('STOPPED: screenshot failed')
 
 class Eyes(Video):
-    """bot.py's video stream, cropped to this game's board."""
+    """bot.py's video stream, cropped to this game's board. The record tile always sparkles, so new frames
+    keep coming; when they stop, the stream has frozen and its last picture must not be trusted."""
+    frame, at = 0, time.time()
+    def age(self):
+        """Seconds since the newest frame came in. Restarts a frozen stream."""
+        now = time.time()
+        if self.seq != self.frame:
+            self.frame, self.at = self.seq, now
+        elif now - self.at > 4:
+            print('video froze: restarting it', flush=True)
+            self.at = now
+            for p in self.procs:
+                p.kill()
+        return now - self.at
     def get(self, after, timeout):
         with self.cv:
             self.cv.wait_for(lambda: self.seq > after, timeout)
@@ -252,11 +265,12 @@ class Game:
         t0, last, since, shot_at = time.time(), None, 0.0, 1.5
         while True:
             self.seq, im = self.video.get(self.seq, 0.05)
+            old = self.video.age() > 0.4
             waited = time.time() - t0
             exact = waited > shot_at
             if exact:
                 im, shot_at = screencap(), waited + 1.0
-            if im is None:
+            if im is None or (old and not exact):
                 continue
             hit = popup(im) if exact else None
             if hit:

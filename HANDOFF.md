@@ -1,13 +1,14 @@
-# Handoff, 2026-12-30 14:57
+# Handoff, 2026-12-30 22:35
 
 ## Where things stand
 
 **X2 Puzzle** (`com.unicostudio.x2number`) - **the current game**, against friends' AI
-- **Goal: step 250.** Now at **step 111** (record tile 512h). Stopped on the user's request at 14:57.
-  Step 100 was reached at 14:40:52. The user plans to continue at 18:30 on the personal laptop.
-- About 65 moves and 90 s per step, so roughly 3.5 hours of play are left (done around 22:00).
-- The board is open in the game with the "step 111" popup on it; `x2.py` closes that by itself.
-- Battery 58%, 41 C. 14,767 game coins; a hammer costs 2,350 and the price rises with the steps.
+- **Step 250 reached**, the goal, at 22:33 (checked in the game's own popup). Record tile 512v,
+  score 20,760,120. Step 111 to 250 took about 4 hours.
+- No new goal yet. The player stops at once unless `GOAL` is set higher.
+- The board is open in the game with the "step 250" popup on it, screen turned off. `x2.py` closes
+  that popup by itself.
+- Battery 73%, 42 C. 34,163 game coins; a hammer costs 2,350.
 - Tell the user each new step with the time, and the battery and temperature now and then.
 
 **2248** (`com.oakgames.linked2248.numberpuzzle`)
@@ -72,7 +73,14 @@ a real-money coin offer (never). **The user said "hammer whenever stuck" on 2026
 without asking and report it (game coins only; swaps were not approved). Tap the hammer, close any
 popup, then tap the block to remove. Look first for a block whose removal brings equal big tiles
 together (at step 58 that joined three record tiles and gave two steps), else simulate each removal.
-It has not run out of moves since the new strategy went in at step 65.
+With the new strategy it ran out only once, at step 228, after the video froze (below).
+
+### Frozen video
+
+The video stream sometimes stops sending pictures without ending. The player used to keep tapping
+from the old picture, which filled the board. Now it ignores a picture older than 0.4 s, uses
+screenshots, and restarts the stream after 4 s (`video froze: restarting it` in the log). This
+happened about every 3 minutes and needs no action. `bot.py` (2248) does not have this fix.
 
 A popup button is a file `x2pop_<tapX>_<tapY>_<x>_<y>.png`: a half-size crop of the button, where
 `x,y` is its top-left corner on the screen. In the `s.png` saved by `x2.py`, screen `x = 2 * px`
