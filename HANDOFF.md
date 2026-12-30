@@ -1,11 +1,12 @@
-# Handoff, 2026-12-30 05:15
+# Handoff, 2026-12-30 10:45
 
 ## Where things stand
 
 **X2 Puzzle** (`com.unicostudio.x2number`) - **the current game**, against friends' AI
-- **Goal: step 100.** Now at step 8 (record tile 64K). Stopped on the user's "stop".
-- The board is open in the game. Battery 98%, 42 C, on the laptop's USB.
-- `x2.py` now reads live video and sends raw touches, about 1.4 to 1.5 s per move.
+- **Goal: step 250.** Now at **step 39** (record tile 128a). Stopped on the user's "stop" at 10:38.
+- 1.1 s per move and about 230 moves per step, so roughly 15 hours of play are left.
+- The board is open in the game, on the work computer (WSL). Battery 71%, 39 C.
+- About 5,000 game coins. One hammer was bought today (575), with the user's OK.
 
 **2248** (`com.oakgames.linked2248.numberpuzzle`)
 - **Step 250 reached**, the goal (checked in the game's pause menu). Crown tile 512v, score 10,266 K.
@@ -22,7 +23,7 @@
 
 To continue: `git pull`, open the game on the phone, tap Play so the board shows, then start
 `python3 -u x2.py > x2.log 2>&1` as a background task (`python` on the Windows laptop).
-`python3 x2.py 40` plays 40 moves only. `GOAL=120` changes the goal step (default 100).
+`python3 x2.py 40` plays 40 moves only. `GOAL=300` changes the goal step (default 250).
 
 - One tap on a column shoots the current tile up. Equal neighbours merge into it (value times 2
   for each neighbour, so three equal tiles jump two steps), columns close up, and merges chain.
@@ -31,9 +32,13 @@ To continue: `git pull`, open the game on the phone, tap Play so the board shows
 - Watch `x2.log` with a monitor on
   `^STEP|^GOAL|^COLOR|^UNCLEAR|^STOPPED|^NO MOVES|^LOW|^Traceback|^done|00 moves,|Error`.
   Monitors expire after 30 minutes, so re-arm. On "stop", stop the player and the monitor at once.
-- Tiles are read by color (`x2.json`, known up to 64K). A new record color is learned from the move
-  that made it. `python3 x2.py color R G B value` teaches one by hand. Check the label in `s.png`
-  first: never assume a new color is just double the old record.
+- Tiles are read by color. **Colors repeat every 16 doublings** (128K looks like 2). `x2.json`
+  holds every value reached, and `x2.py` works out the colors up to two doublings past the record.
+- If someone played by hand and the record moved two or more doublings past the last entry in
+  `x2.json`, add the colors before starting, or big tiles read as small ones:
+  `python3 -c "import json;c=json.load(open('x2.json'));[c.setdefault(str(1<<e),c[str(1<<(e-16))]) for e in range(17,N+1)];json.dump(c,open('x2.json','w'))"`
+  where `N` is the record's exponent (step + 8).
+- When the step jumps or stays put unusually long, compare a screenshot with the log.
 - It taps only while the game is in front, and stops with `s.png` when it cannot read the board.
 
 ### When it stops
@@ -41,12 +46,20 @@ To continue: `git pull`, open the game on the phone, tap Play so the board shows
 | Message | What to do |
 |---|---|
 | `UNCLEAR: no board on screen` | A new popup. Add its close button, see below, and restart. |
-| `UNCLEAR: unknown colors` | Read the label in `s.png`, teach the color, restart. |
+| `UNCLEAR: unknown colors` | Look at `s.png`. It is often a popup, or "Out of moves" (below). |
+| `STOPPED: game not in front` or `UNCLEAR` with another app | The user is using the phone. Do not touch it; wait. Delete the screenshot. |
 | `OSError` / `no devices` | The USB link dropped. Check `adb devices` and restart. |
 | `GOAL` | Goal step reached. Tell the user. |
 
 Popups seen and handled: Happy Hour and Score Rush (X), "Double it" and step reached
-("No Thanks"), record share (X), block eliminated (OK). Game over has not been seen.
+("No Thanks"), record share (X), block eliminated (OK), "Rate Us" (X, never rate).
+
+### Out of moves
+
+The "Keep Playing?" popup offers a hammer or a swap for game coins, "No Thanks" (ends the game) and
+a real-money coin offer (never). **Ask the user before spending coins**, unless they say to use a
+hammer whenever stuck. To use one: tap the hammer, then the block to remove. Simulate each removal
+with `x2.choose` first; on 2026-12-30 removing one 128M set off a chain from step 21 to 23.
 
 A popup button is a file `x2pop_<tapX>_<tapY>_<x>_<y>.png`: a half-size crop of the button, where
 `x,y` is its top-left corner on the screen. In the `s.png` saved by `x2.py`, screen `x = 2 * px`
@@ -55,7 +68,14 @@ and `y = 2 * py + 250`.
 Never tap the video button, "Claim", "Share", the coin "+" or price buttons, or the banner ad.
 Hammer and swap cost coins.
 
-The video version has only run on the Windows laptop, not yet on the work laptop (WSL).
+`x2.py` now runs on both the Windows laptop and the work computer (WSL).
+
+### Playing on an iPhone (asked 2026-12-30, nothing built or tested)
+
+The move logic carries over; screen capture and touch need replacing. The user has Windows or Linux
+only, so the suggestion is [SideTap](https://github.com/ucsandman/sidetap) on the Windows laptop
+(free Apple ID, re-signed every 7 days, Developer Mode, iOS 17+). Waiting for the iPhone model and
+iOS version. X2 only needs taps; 2248 needs a multi-point drag that may not be possible.
 
 ## For Claude: how to continue 2248
 

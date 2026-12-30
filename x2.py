@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = 'com.unicostudio.x2number/com.unity3d.player.UnityPlayerActivity'
 COLORS = os.path.join(HERE, 'x2.json')
 Y0, H = 250, 1750
-GOAL = int(os.environ.get('GOAL', '100'))  # step s is the 2 ** (s + 8) tile
+GOAL = int(os.environ.get('GOAL', '250'))  # step s is the 2 ** (s + 8) tile
 GRAB = 'screencap | tail -c +%d | head -c %d | gzip -1' % (16 + 1080 * Y0 * 4 + 1, 1080 * H * 4)
 XS = [174, 356, 540, 724, 910]
 YS = [344 + 184 * r for r in range(7)]
@@ -97,11 +97,11 @@ def resting(cols):
     """No two equal neighbours: a board that still has some is in the middle of merging."""
     return not any(merge_at([col[:] for col in cols], c, r) for c in range(5) for r in range(len(cols[c])))
 
-def best_after(cols, v):
-    return max((value(n) + 0.02 * g for n, g in filter(None, (shoot(cols, c, v) for c in range(5)))), default=-500.0)
+def best_after(cols, v, unit=1):
+    return max((value(n) + 0.02 * g / unit for n, g in filter(None, (shoot(cols, c, v) for c in range(5)))), default=-500.0)
 
 def choose(cols, cur, nxt, base=2):
-    best = None
+    best, unit = None, max(1, base // 2)
     for c in range(5):
         first = shoot(cols, c, cur)
         if not first:
@@ -111,12 +111,12 @@ def choose(cols, cur, nxt, base=2):
         for d in range(5):
             res = shoot(b1, d, nxt)
             if res:
-                second.append((value(res[0]) + 0.02 * res[1], res))
+                second.append((value(res[0]) + 0.02 * res[1] / unit, res))
         second.sort(key=lambda x: x[0], reverse=True)
         top = max(max(x) for x in cols + b1 if x)
-        third = max((sum(p * best_after(res[0], w) for w, p in ((base * k // 2, q) for k, q in SPAWN) if w <= max(top, 8))
-                     + 0.02 * res[1] for _, res in second[:3]), default=-1000.0)
-        score = third + 0.02 * g1 + 0.3 * value(b1)
+        third = max((sum(p * best_after(res[0], w, unit) for w, p in ((base * k // 2, q) for k, q in SPAWN) if w <= max(top, 8))
+                     + 0.02 * res[1] / unit for _, res in second[:3]), default=-1000.0)
+        score = third + 0.02 * g1 / unit + 0.3 * value(b1)
         if best is None or score > best[0]:
             best = (score, c, b1)
     return best and (best[1], best[2])
@@ -143,22 +143,29 @@ class Eyes(Video):
 
 def read(im, colors, expect=None, cur=None, top=0):
     """Columns, current and next tile. A tile with an unknown color is its (r, g, b); None if not a board.
-    Colors may repeat for large values, so the expected value wins, then the largest one not above top."""
+    Colors repeat every 16 doublings, so the expected value wins, then the largest one up to twice the record."""
+    colors, record = dict(colors), max(top, max(colors))
+    for v in (record, record * 2, record * 4):  # name the colors of values not seen yet
+        w = v
+        while w not in colors and w >= 1 << 16:
+            w >>= 16
+        if w in colors:
+            colors[v] = colors[w]
     def cell(x, y, hint=None):
         p = im.getpixel((x, y - Y0))
         if dist(p, EMPTY) < 10:
             return 0
         # A shine or a star can cover one spot of a tile, so try other spots until a color is known.
-        for dx, dy in ((0, 0), (16, 70), (136, 70), (152, 0)):
-            q = im.getpixel((x + dx, y - Y0 + dy))
+        spots = [im.getpixel((x + dx, y - Y0 + dy)) for dx, dy in ((0, 0), (16, 70), (136, 70), (152, 0))]
+        for q in spots:
             same = [v for v, rgb in colors.items() if dist(q, rgb) < TOL]
             if same:
                 break
-        if hint in same or (hint and top > 8 and hint >= top and hint in colors):
+        if hint in same or (hint and top > 8 and hint >= top and hint in colors and min(dist(q, colors[hint]) for q in spots) < 70):
             return hint  # the record tile glows, which shifts its color in the video
         if not same or (hint and hint not in colors):
             return p
-        return max([v for v in same if v <= top] or same)
+        return max([v for v in same if v <= record * 2] or same)
     cols = []
     for i, x in enumerate(XS):
         col = [cell(x - 76, y - 20, expect[i][r] if expect and r < len(expect[i]) else None) for r, y in enumerate(YS)]
@@ -247,7 +254,7 @@ class Game:
                 last, since = state, time.time()
             still = time.time() - since
             if state and not unknowns(state):
-                if expect is not None and state[0] == expect and cur in (None, state[1]) and (exact or still >= (0.3 if cur is None else 0.04)):
+                if expect is not None and state[0] == expect and cur in (None, state[1]) and (exact or still >= (0.08 if cur is None else 0.04)):
                     return state
                 if ((exact and waited > 1.5) or still >= 0.6) and (waited > 4 or resting(state[0])):
                     return state
@@ -287,6 +294,12 @@ class Game:
             high = max([x for c in cols for x in c] + [now])
             if high > self.top:
                 self.top = high
+                w = high
+                while w not in self.colors and w >= 1 << 16:
+                    w >>= 16
+                if high not in self.colors and w in self.colors:  # remembered for the next start
+                    self.colors[high] = self.colors[w]
+                    save(self.colors)
                 print('STEP %d, MAX %d after %d moves' % (high.bit_length() - 9, high, done), flush=True)
             if self.top >= 2 ** (GOAL + 8):
                 print('GOAL step %d reached: stopped' % GOAL, flush=True)
