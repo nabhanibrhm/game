@@ -5,7 +5,7 @@
 Stops (saving s.png) on a game over screen, a popup or a new tile color.
 `python x2.py color R G B value` teaches it a color.
 """
-import gzip, json, math, os, subprocess, sys, time
+import array, gzip, json, math, os, subprocess, sys, time, zlib
 from PIL import Image, ImageChops, ImageStat
 from bot import ADB, Shell, Video
 
@@ -22,7 +22,6 @@ EMPTY = (50, 56, 92)
 HIDDEN = (71, 73, 70)  # the next tile is sometimes shown as "?"
 CURRENT, NEXT = (488, 1616), (682, 1602)
 TOL = 22  # video colors are up to about 12 off the screenshot ones
-SPAWN = [(2, .25), (4, .25), (8, .2), (16, .15), (32, .1), (64, .05)]  # guess, only for looking ahead
 
 # Popup close buttons, x2pop_<tapX>_<tapY>_<x>_<y>.png: a half-size crop whose top-left corner is at x,y.
 POPUPS = [(Image.open(os.path.join(HERE, n)).convert('RGB'), list(map(int, n[6:-4].split('_'))))
@@ -57,69 +56,87 @@ def shoot(cols, c, v):
         return None
     cols = [col[:] for col in cols]
     cols[c].append(v)
-    r = len(cols[c]) - 1
-    gained = merge_at(cols, c, r)
-    if gained:
-        if r and r - 1 < len(cols[c]) and cols[c][r - 1] == gained:
-            r -= 1
-        while True:
-            for i in [c] + [i for i in range(5) if i != c]:
-                got = next((g for g in (merge_at(cols, i, j) for j in range(len(cols[i])) if j < len(cols[i])) if g), 0)
-                if got:
-                    gained += got
-                    break
-            else:
+    gained, spots = 0, [(c, len(cols[c]) - 1)]
+    while True:
+        for i, j in spots:
+            up = j > 0 and cols[i][j - 1] == cols[i][j]
+            got = merge_at(cols, i, j)
+            if got:
                 break
-    return cols, gained
+        else:
+            return cols, gained
+        gained += got
+        if up:  # the merged tile moved up one row
+            j -= 1
+        # The merged tile merges on from its new place before any other tile does.
+        spots = ([(i, j)] if j < len(cols[i]) else []) + [(k, r) for k in [i] + [k for k in (4, 3, 2, 1, 0) if k != i] for r in range(len(cols[k]))]
+
+# How good a board is, learned by playing billions of simulated moves (points: a step is worth 100, a game over -600).
+# Sums of table entries for each 2x2 square, three tiles in a column, three in a row, and the column heights.
+LEARNED = array.array('h', zlib.decompress(open(os.path.join(HERE, 'x2value.bin'), 'rb').read()))
+STEP_POINTS, DEAD = 10000, -60000  # the table is in hundredths of a point
+
+def levels(cols, base):
+    """The board as levels, 1 for the smallest tile dealt (base) up to 11 for the record."""
+    low = base.bit_length() - 1
+    return [[max(1, v.bit_length() - low) for v in col] for col in cols]
 
 def value(cols):
-    """How good a board is to play on."""
-    s = 0.0
-    for c, col in enumerate(cols):
-        s -= 3 * len(col) + 0.35 * len(col) ** 2
-        if len(col) >= ROWS:
-            s -= 25
-        elif len(col) == ROWS - 1:
-            s -= 8
-        for r in range(1, len(col)):  # a bigger tile under a smaller one buries it
-            d = math.log2(col[r]) - math.log2(col[r - 1])
-            if d > 0:
-                s -= 3 + 1.2 * d
-            elif d == -1:
-                s += 1.5
-    for a, b in zip(cols, cols[1:]):
-        for x, y in zip(a, b):
-            if x == 2 * y or y == 2 * x:
-                s += 0.6
-    return s
+    """How good a board of levels is to play on."""
+    t, s = LEARNED, 0
+    n = [len(col) for col in cols]
+    L = [col + [0] * (9 - len(col)) for col in cols]
+    for c in range(4):
+        x, y = L[c], L[c + 1]
+        for r in range(min(6, max(1, n[c] - 1, n[c + 1] - 1))):
+            p, q = x[r] * 12 + x[r + 1], y[r] * 12 + y[r + 1]
+            s += t[(r * 144 + p) * 144 + q] if p < q else t[(r * 144 + q) * 144 + p]
+    for x, m in zip(L, n):
+        for r in range(min(5, max(1, m - 2))):
+            s += t[124416 + ((r * 12 + x[r]) * 12 + x[r + 1]) * 12 + x[r + 2]]
+    for c in range(3):
+        x, y, z = L[c], L[c + 1], L[c + 2]
+        for r in range(min(7, max(n[c], n[c + 1], n[c + 2]))):
+            a, b = (x[r], z[r]) if x[r] < z[r] else (z[r], x[r])
+            s += t[133056 + ((r * 12 + a) * 12 + y[r]) * 12 + b]
+    a, b, c, d, e = n
+    return s + t[145152 + min((((a * 8 + b) * 8 + c) * 8 + d) * 8 + e, (((e * 8 + d) * 8 + c) * 8 + b) * 8 + a)]
 
 def resting(cols):
     """No two equal neighbours: a board that still has some is in the middle of merging."""
     return not any(merge_at([col[:] for col in cols], c, r) for c in range(5) for r in range(len(cols[c])))
 
-def best_after(cols, v, unit=1):
-    return max((value(n) + 0.02 * g / unit for n, g in filter(None, (shoot(cols, c, v) for c in range(5)))), default=-500.0)
+def slide(cols, c, v):
+    """shoot() on a board of levels, where a merge adds one level per neighbour."""
+    if len(cols[c]) >= ROWS and cols[c][-1] != v:
+        return None
+    if (not cols[c] or cols[c][-1] != v) and not any(len(cols[i]) > len(cols[c]) and cols[i][len(cols[c])] == v
+                                                     for i in (c - 1, c + 1) if 0 <= i < 5):
+        return cols[:c] + [cols[c] + [v]] + cols[c + 1:]  # nothing merges
+    return [[v.bit_length() for v in col] for col in shoot([[1 << v - 1 for v in col] for col in cols], c, 1 << v - 1)[0]]
+
+def place(cols, c, v):
+    """Board and points for its steps after shooting v into column c. A new record drops the outgrown tiles."""
+    cols = slide(cols, c, v)
+    if not cols:
+        return None
+    up = max([v for col in cols for v in col] + [11]) - 11
+    return ([[v - up for v in col if v > up] for col in cols] if up else cols), STEP_POINTS * up
+
+def best_after(cols, v):
+    return max((value(b) + p for b, p in filter(None, (place(cols, c, v) for c in range(5)))), default=DEAD)
 
 def choose(cols, cur, nxt, base=2):
-    best, unit = None, max(1, base // 2)
+    """Best column for cur. nxt is the next tile, or 0 when it is hidden: then every one the game deals is weighed."""
+    best, lev, now = None, levels(cols, base), levels([[cur]], base)[0][0]
+    likely = levels([[nxt]], base)[0] if nxt else range(1, 6)  # the game deals five sizes, equally often
     for c in range(5):
-        first = shoot(cols, c, cur)
-        if not first:
-            continue
-        b1, g1 = first
-        second = []
-        for d in range(5):
-            res = shoot(b1, d, nxt)
-            if res:
-                second.append((value(res[0]) + 0.02 * res[1] / unit, res))
-        second.sort(key=lambda x: x[0], reverse=True)
-        top = max(max(x) for x in cols + b1 if x)
-        third = max((sum(p * best_after(res[0], w, unit) for w, p in ((base * k // 2, q) for k, q in SPAWN) if w <= max(top, 8))
-                     + 0.02 * res[1] / unit for _, res in second[:3]), default=-1000.0)
-        score = third + 0.02 * g1 / unit + 0.3 * value(b1)
-        if best is None or score > best[0]:
-            best = (score, c, b1)
-    return best and (best[1], best[2])
+        first = place(lev, c, now)
+        if first:
+            score = first[1] + sum(best_after(first[0], v) for v in likely) / len(likely)
+            if best is None or score > best[0]:
+                best = (score, c)
+    return best and (best[1], shoot(cols, best[1], cur)[0])
 
 # ---------- eyes ----------
 def screencap():
@@ -143,9 +160,10 @@ class Eyes(Video):
 
 def read(im, colors, expect=None, cur=None, top=0):
     """Columns, current and next tile. A tile with an unknown color is its (r, g, b); None if not a board.
-    Colors repeat every 16 doublings, so the expected value wins, then the largest one up to twice the record."""
+    Colors repeat every 16 doublings, so the expected value wins, then the one in reach of the record: a
+    step can jump by two, and tiles below record / 1024 are gone."""
     colors, record = dict(colors), max(top, max(colors))
-    for v in (record, record * 2, record * 4):  # name the colors of values not seen yet
+    for v in [record * 4 >> k for k in range(14)]:  # name the colors of values not seen yet
         w = v
         while w not in colors and w >= 1 << 16:
             w >>= 16
@@ -158,14 +176,14 @@ def read(im, colors, expect=None, cur=None, top=0):
         # A shine or a star can cover one spot of a tile, so try other spots until a color is known.
         spots = [im.getpixel((x + dx, y - Y0 + dy)) for dx, dy in ((0, 0), (16, 70), (136, 70), (152, 0))]
         for q in spots:
-            same = [v for v, rgb in colors.items() if dist(q, rgb) < TOL]
+            same = [v for v, rgb in colors.items() if record >> 11 <= v <= record * 4 and dist(q, rgb) < TOL]
             if same:
                 break
         if hint in same or (hint and top > 8 and hint >= top and hint in colors and min(dist(q, colors[hint]) for q in spots) < 70):
             return hint  # the record tile glows, which shifts its color in the video
         if not same or (hint and hint not in colors):
             return p
-        return max([v for v in same if v <= record * 2] or same)
+        return max(same)
     cols = []
     for i, x in enumerate(XS):
         col = [cell(x - 76, y - 20, expect[i][r] if expect and r < len(expect[i]) else None) for r, y in enumerate(YS)]
@@ -219,7 +237,7 @@ def tap(sh, x, y):
     down = sh.events([(3, 47, 0), (3, 57, int(time.time() * 10) % 60000), (1, 330, 1), (3, 48, 8), (3, 58, 100),
                       (3, 53, x * 2 // 3), (3, 54, y * 2 // 3), (0, 0, 0)])
     up = sh.events([(3, 57, -1), (1, 330, 0), (0, 0, 0)])
-    out = sh.ask('if dumpsys activity activities | grep mResumedActivity | grep -q %s; then %s; sleep 0.03; %s; else echo NOTFRONT; fi'
+    out = sh.ask('if dumpsys window windows | grep mCurrentFocus | grep -q %s; then %s; sleep 0.03; %s; else echo NOTFRONT; fi'
                  % (GAME, down, up))
     if 'NOTFRONT' in out:
         stop('STOPPED: game not in front', None)
@@ -256,7 +274,11 @@ class Game:
             if state and not unknowns(state):
                 if expect is not None and state[0] == expect and cur in (None, state[1]) and (exact or still >= (0.08 if cur is None else 0.04)):
                     return state
-                if ((exact and waited > 1.5) or still >= 0.6) and (waited > 4 or resting(state[0])):
+                # A tile smaller than any the game deals, or a record the move should not have made, is
+                # most likely a flash: wait for it to go away.
+                seen = [v for c in state[0] for v in c] + [state[1]]
+                real = min(seen) >= self.top >> 10 and (not self.top or max(seen) <= self.top)
+                if ((exact and waited > 1.5) or still >= 0.6) and (waited > 4 or (real and resting(state[0]))):
                     return state
             elif state and exact and learn(state, expect, self.colors):
                 last = None
@@ -284,7 +306,7 @@ class Game:
         return True
 
     def play(self, moves):
-        expect, cur, done, surprises, spawned, start = None, None, 0, 0, [], time.time()
+        expect, cur, done, surprises, start = None, None, 0, 0, time.time()
         while done < moves:
             cols, now, nxt = self.settle(expect, cur)
             if expect is not None and cols != expect:
@@ -304,11 +326,12 @@ class Game:
             if self.top >= 2 ** (GOAL + 8):
                 print('GOAL step %d reached: stopped' % GOAL, flush=True)
                 break
-            spawned = (spawned + [now])[-60:]
-            pick = choose(cols, now, nxt if nxt > 0 else min(spawned), min(spawned))
+            pick = choose(cols, now, max(nxt, 0), max(2, self.top >> 10))  # the smallest new tile is record / 1024
             if not pick:
                 stop('NO MOVES after %d moves, highest %d' % (done, self.top), screencap())
             col, expect = pick
+            if os.environ.get('DBG'):
+                print('move %d: %s next %s to column %d on %s' % (done, now, nxt, col, cols), flush=True)
             self.predicted = expect
             tap(self.sh, XS[col], 1000)
             cur, done = nxt if nxt > 0 else None, done + 1

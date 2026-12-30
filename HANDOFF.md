@@ -1,12 +1,14 @@
-# Handoff, 2026-12-30 10:45
+# Handoff, 2026-12-30 14:57
 
 ## Where things stand
 
 **X2 Puzzle** (`com.unicostudio.x2number`) - **the current game**, against friends' AI
-- **Goal: step 250.** Now at **step 39** (record tile 128a). Stopped on the user's "stop" at 10:38.
-- 1.1 s per move and about 230 moves per step, so roughly 15 hours of play are left.
-- The board is open in the game, on the work computer (WSL). Battery 71%, 39 C.
-- About 5,000 game coins. One hammer was bought today (575), with the user's OK.
+- **Goal: step 250.** Now at **step 111** (record tile 512h). Stopped on the user's request at 14:57.
+  Step 100 was reached at 14:40:52. The user plans to continue at 18:30 on the personal laptop.
+- About 65 moves and 90 s per step, so roughly 3.5 hours of play are left (done around 22:00).
+- The board is open in the game with the "step 111" popup on it; `x2.py` closes that by itself.
+- Battery 58%, 41 C. 14,767 game coins; a hammer costs 2,350 and the price rises with the steps.
+- Tell the user each new step with the time, and the battery and temperature now and then.
 
 **2248** (`com.oakgames.linked2248.numberpuzzle`)
 - **Step 250 reached**, the goal (checked in the game's pause menu). Crown tile 512v, score 10,266 K.
@@ -32,14 +34,23 @@ To continue: `git pull`, open the game on the phone, tap Play so the board shows
 - Watch `x2.log` with a monitor on
   `^STEP|^GOAL|^COLOR|^UNCLEAR|^STOPPED|^NO MOVES|^LOW|^Traceback|^done|00 moves,|Error`.
   Monitors expire after 30 minutes, so re-arm. On "stop", stop the player and the monitor at once.
+- **Moves are picked with `x2value.bin`**, a table of how good boards are, learned from simulated
+  self-play (67 moves per step against 194 before, and about 65 on the phone). `x2.py` does not start
+  without it.
+- The game deals five tile sizes, equally often: record / 1024 times 1, 2, 4, 8 and 16. Smaller tiles
+  are removed. After a merge, the merged tile merges again from its new place before anything else.
+- `DBG=1` in front of the command also logs every move and every surprise (a board other than expected).
+- A few surprises per 100 moves are normal. A brief blue flash can be read as a tile: it once gave a
+  false step 97, so a record the last move should not have made must now stay for 4 s to count.
 - Tiles are read by color. **Colors repeat every 16 doublings** (128K looks like 2). `x2.json`
   holds every value reached, and `x2.py` works out the colors up to two doublings past the record.
-- If someone played by hand and the record moved two or more doublings past the last entry in
-  `x2.json`, add the colors before starting, or big tiles read as small ones:
-  `python3 -c "import json;c=json.load(open('x2.json'));[c.setdefault(str(1<<e),c[str(1<<(e-16))]) for e in range(17,N+1)];json.dump(c,open('x2.json','w'))"`
-  where `N` is the record's exponent (step + 8).
+- At the start, the largest entry in `x2.json` counts as the record. **It must be within two
+  doublings of the real one**, or tiles are misread. If someone played by hand past that, add the
+  record: `python3 -c "import json;c=json.load(open('x2.json'));[c.setdefault(str(1<<e),c[str(1<<(e-16))]) for e in range(17,N+1)];json.dump(c,open('x2.json','w'))"`
+  where `N` is the record's exponent (step + 8). In a new game, or if a false record was saved,
+  delete the entries above the real record.
 - When the step jumps or stays put unusually long, compare a screenshot with the log.
-- It taps only while the game is in front, and stops with `s.png` when it cannot read the board.
+- It taps only while the game is in front (an open notification panel also blocks it), and stops with `s.png` when it cannot read the board.
 
 ### When it stops
 
@@ -52,14 +63,16 @@ To continue: `git pull`, open the game on the phone, tap Play so the board shows
 | `GOAL` | Goal step reached. Tell the user. |
 
 Popups seen and handled: Happy Hour and Score Rush (X), "Double it" and step reached
-("No Thanks"), record share (X), block eliminated (OK), "Rate Us" (X, never rate).
+("No Thanks"), "Preview" (X), record share (X), block eliminated (OK), "Rate Us" (X, never rate).
 
 ### Out of moves
 
 The "Keep Playing?" popup offers a hammer or a swap for game coins, "No Thanks" (ends the game) and
-a real-money coin offer (never). **Ask the user before spending coins**, unless they say to use a
-hammer whenever stuck. To use one: tap the hammer, then the block to remove. Simulate each removal
-with `x2.choose` first; on 2026-12-30 removing one 128M set off a chain from step 21 to 23.
+a real-money coin offer (never). **The user said "hammer whenever stuck" on 2026-12-30**: use one
+without asking and report it (game coins only; swaps were not approved). Tap the hammer, close any
+popup, then tap the block to remove. Look first for a block whose removal brings equal big tiles
+together (at step 58 that joined three record tiles and gave two steps), else simulate each removal.
+It has not run out of moves since the new strategy went in at step 65.
 
 A popup button is a file `x2pop_<tapX>_<tapY>_<x>_<y>.png`: a half-size crop of the button, where
 `x,y` is its top-left corner on the screen. In the `s.png` saved by `x2.py`, screen `x = 2 * px`
