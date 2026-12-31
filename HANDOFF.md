@@ -1,12 +1,15 @@
-# Handoff, 2026-12-31 05:05
+# Handoff, 2026-12-31 11:55
 
 ## Where things stand
 
 **Number Match: Ten Crush** (`net.happywit.numberblast`) - **the current game**, against friends' AI
-- Goal: first to reach **level 2001**. Now playing **level 137** (`nummatch.json`). Stopped at 05:01 as planned.
-- Level 101 to 137 took 50 minutes, 9 failed tries included: about 83 s a level. At that pace the rest takes about 43 hours.
-- Battery 49%, 41 C, about 4% an hour while playing on USB. 1,330 coins or more. No coins or boosters were spent.
-- The last change, joining the halves of 24-row boards (level 136 got stuck on one), was tested on pictures only.
+- Goal: first to reach **level 2001**. Now playing **level 184** (`nummatch.json`). Stopped at 11:53 on the user's request,
+  in the middle of a try; the board is open in the game.
+- Level 151 to 184 took 37 minutes, about 67 s a level with failed tries. At that pace the rest takes about 34 hours.
+  Levels 141 to 150 had boards of up to 27 rows and took over 3 minutes each, before the speed fixes of 11:10.
+- Battery 42%, 41 C. On the work computer's USB port it lost about 9% an hour, so it needs a stronger charger.
+- 610 game coins. 900 were spent today, 180 each on levels 150, 159, 173, 183 and 184 (184 was lost anyway).
+- Tested without the phone only, not yet in the game: skipping a match that does not go (`refuse()`).
 
 **X2 Puzzle** (`com.unicostudio.x2number`) - finished
 - **Step 250 reached**, the goal, at 22:33 (checked in the game's own popup). Record tile 512v,
@@ -44,13 +47,36 @@ only barrier. **If the sheet opens again: one Back, leave the bot off, commit an
 
 `UNTIL=HH:MM python3 -u nummatch.py > num.log 2>&1` as a background task (`python` on the Windows laptop). On WSL:
 `pip install numpy scipy`, and `gcc` must be there, else the solver falls back to slow, much weaker Python planning.
-The Linux build is untested. Watch `num.log` for `^LEVEL|^FAILED|^RESCUE|^UNCLEAR|^STOPPED|^TIME|^LOW|Traceback|Error`.
+It ran on WSL all morning, from its own environment: `~/.venvs/game/bin/python -u nummatch.py` (the system's scipy does
+not fit its numpy there). Watch `num.log` for `^LEVEL|^FAILED|^RESCUE|^UNCLEAR|^STOPPED|^TIME|^LOW|COINS|Traceback|Error`.
 The user wants each new level with battery, temperature and time. If the game was played by hand, set the level in `nummatch.json`.
 
 - `nummatch.py` reads the screen and taps. `planner.py` picks matches with `nmsolve.c`, which plays the level to its end in
   memory. `python nm_lab/sim.py new 70000 15 3` measures it on simulated levels: 62% won against 22% for the old planning.
 - `new/` collects pictures of new screens, failed tries and restarts. Look there when it is stuck, and delete them after.
 - Another app in front stops it at once. Three restarts without a win stop it with `UNCLEAR`.
+
+### Coins
+
+The user allowed game coins on 2026-12-31: "if we have enough coin when no number left, you can use it but use it wisely".
+When no pair is left, "Continue?" sells more numbers for 180 coins. `play()` pays only if the button shows exactly 180
+(`numrevive_180.png`), once a try, with 2 goals or fewer left in a try longer than 90 s, or 5 or fewer after two failed
+tries (a restart of the bot forgets those). Report each use. Never tap "FREE" (a video ad), "Try Free" (a subscription)
+or the Rp offers on the same popup.
+
+### Tall boards
+
+12 rows show at once. How `finish()` handles a board depends on its height, which it finds by itself:
+
+- Up to 24 rows: the top and bottom views overlap and are joined by comparing the pictures.
+- 25 or 26 rows: they do not overlap. The rows that are cut off at the edges are read from the bit that shows (`strip()`)
+  and tapped there. `measure()` scrolls halfway once to tell the height.
+- 27 rows or more, or when the bottom is blank: `finish_huge()` pages through the board (`survey()`) and follows the
+  solver's way without looking at everything again. The solver takes up to 30 rows. It needs far fewer scrolls, so it may
+  be worth using for lower boards too (not tried).
+- Restarting the game brings back the same board, so a restart alone does not free a stuck one.
+- Hold the finger still for 0.6 s at the end of a drag. With 0.2 s the board drifts on for 1.7 s.
+- `python nm_lab/tall_test.py 28 3` plays rendered boards of 28 rows through the real reading, scrolling and joining.
 
 ### Rules of the game
 
@@ -59,7 +85,8 @@ The user wants each new level with battery, temperature and time. If the game wa
 - Slime: match its number; it moves after 5 matches. Boulders stay for ever.
 - **Green hat** ("5/7"): fills like a magic hat, then throws new grass on the board. The bot fills these first.
 - **Magic hat** ("6/8"): fills as the cells around it are cleared. **Ring**: never used up, each match gives it a new number.
-- A lost level starts again from the same board. Boards of up to 23 rows scroll, 12 rows show.
+- Lily pads count like grass. **Lotus flower** on a pad (new at level 184): what it does is not known, read as a blocker.
+- A lost level starts again from the same board. Boards of up to 27 rows were seen.
 
 ### Learned while playing
 
@@ -68,6 +95,10 @@ The user wants each new level with battery, temperature and time. If the game wa
 - A scroll sometimes does not register. How far a board scrolls stays the same for the whole level, so `joined()`
   remembers it and refuses other results. The scroll range stays even when the board gets shorter (`empty view` in the log).
 - `finish()` plays tall boards with both halves known. `python nm_lab/finish_test.py slime 16` tests it without a phone.
+- A magic hat can still want a match when the bot counts 0 goals (level 183).
+- The same match was tapped for 100 s on level 184 without going. It is now skipped, and pictures are saved as `new/nogo*`.
+- The video can freeze on a popup that is already closed. After two tries to close one, the video is restarted.
+- Screenshots take 2.3 s on WSL, so `look()` uses the video and falls back to them only when it must (`shot` in `spent:`).
 - Each `LEVEL` line is followed by `spent:`, the seconds that went into thinking, tapping and scrolling. Scrolling is
   still the largest part of a slow level.
 

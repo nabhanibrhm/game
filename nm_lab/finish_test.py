@@ -7,7 +7,7 @@ class Pic:  # stands in for a screenshot
     def __init__(s,l,first): s.l,s.first=l,first
 n.time=type('T',(),{'time':staticmethod(__import__('time').time),'sleep':staticmethod(lambda x:None),'strftime':staticmethod(lambda *a:'')})
 class Fake(n.Player):
-    def __init__(s,L): s.L,s.first,s.sel,s.level,s.scrolls,s.miss,s.m,s.looks=L,0,None,0,0,0,0,0
+    def __init__(s,L): s.L,s.first,s.sel,s.level,s.scrolls,s.miss,s.m,s.looks=L,0,None,0,0,0,0,0; s.depth={}; s.huge=False
     def look(s,low=None,unlike=None):
         s.looks+=1; bottom=max(len(s.L.b)-12,0)
         if low is not None:
@@ -24,12 +24,13 @@ class Fake(n.Player):
             else: s.miss+=1
 n.slime_goal=lambda a:a.l.slimes
 n.button=lambda a:None
+n.empty_view=lambda a:False
 def join(t,l):
     k=l[2].first
     if t[2].first!=0 or not t[0] or not l[0]: return None,0
     return t[0][:k]+l[0],k
 n.join=join
-n.Player.joined=lambda s,t,l:join(t,l)
+n.Player.joined=lambda s,t,l,down=True:join(t,l)
 def one(seed):
     random.seed(seed); L=sim.Level(seed)
     f=Fake(L); 
