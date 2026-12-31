@@ -1737,6 +1737,7 @@ class Player:
         begun = alive = time.time()  # alive: when the picture last changed in a way that matters
         won, checked, closed, popups, hints, hinted = state.get('counted', False), 0.0, 0.0, 0, 0, 0.0
         bare = 0  # empty views in a row
+        clear = None  # the opening of a level (or the end of an offer) after which a screenshot showed the board free
         steady = None  # a button in the price zone: which, since when, and the picture then
         asked, opened = -1, time.time()  # opened: when the level began
         while True:
@@ -1836,7 +1837,7 @@ class Player:
                     if fit > 0.92:
                         if popups == 0:
                             im.save(os.path.join(HERE, 'new', 'popup_%d_%d.jpg' % (x, y)))
-                        print('popup: closing it at %d,%d (%.2f)' % (x, y, fit), flush=True)
+                        print('popup: closing it at %d,%d (%.2f) %s, %.1f s after the last button' % (x, y, fit, time.strftime('%M:%S'), now - opened), flush=True)
                         self.tap([(x, y)])
                         closed = alive = opened = time.time()  # the next offer may follow
                         popups += 1
@@ -1924,6 +1925,18 @@ class Player:
                     self.restarted, opened, begun = False, time.time(), time.time()
                     offset, past, pending, known, alive = -1, [], {}, {}, time.time()
                     continue
+                if now - max(opened, closed) < OFFER:  # an offer may slide in, its price button passing any cell: no tap on the board at all
+                    continue
+                if clear != max(opened, closed):  # and before the first tap a screenshot has to show the level without anything over it
+                    shot = np.asarray(screencap().convert('RGB').resize((540, 1140)), dtype=np.int16)
+                    if not in_level(shot):
+                        print('  %s something is over the board: no taps' % time.strftime('%M:%S'), flush=True)
+                        self.eyes.restart()
+                        past, known, pending = [], {}, {}
+                        time.sleep(1)
+                        continue
+                    clear, alive = max(opened, closed), time.time()  # the wait does not count as a stuck board
+                    continue  # with a new picture: the screenshot took a while
                 todo = []
                 scrolls = o > 0 or any(see[-1])
                 if not scrolls:

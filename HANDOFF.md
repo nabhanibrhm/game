@@ -3,8 +3,8 @@
 ## Where things stand
 
 **Number Match: Ten Crush** (`net.happywit.numberblast`) - **the current game**, against friends' AI
-- Goal: first to reach **level 2001**. Now on **level 375** (seen in the game; `nummatch.json`). **Stopped at 04:13 on 2027-01-01:
-  the payment sheet opened a fourth time, see "Payment sheet". Do not start the bot before the user has answered.**
+- Goal: first to reach **level 2001**. Now on **level 375** (seen in the game; `nummatch.json`). The payment sheet
+  opened a fourth time at 04:13 on 2027-01-01, see "Payment sheet"; the user said to go on, and the bot runs again since 04:39.
 - Battery 70%, 40 C at 04:13; it was 81% at 01:04. The user said: keep going until 15%.
 - 3 hammers, 9 bombs, 230 coins. Hammers and coins are read from the screen since 01:10, see "Level 323". 180 coins went to level 296 twice, at 00:13 (lost anyway) and 00:15 (won), and to 326 at 01:13 (lost).
 - Levels 351 to 374 took about 55 s each with one lost try. Levels just after a multiple of 50 are easy, those before the next one hard.
@@ -56,8 +56,10 @@ made). **Nothing was bought.** One Back closed the sheet; Google Play then showe
 "Continue", which was left alone. The bot stayed off. The guard of 8 s after a level opens (`OFFER`) did not prevent it. The log shows
 only taps at 540,1920 (13:00 to 13:02) and 540,140 (13:03) just before; match taps are not logged. Which tap hit the price is not known.
 A guess: `PRICE` covers the button where it comes to rest, not while the offer slides in. Also, the bot had tapped inside the offer page
-at 00:40 and 01:01 without opening the sheet. Ideas, not built: no taps at all on the board until some seconds after a level opens,
-and logging every tap in that time.
+at 00:40 and 01:01 without opening the sheet.
+The user then said: reload the game and continue, do not buy anything. Since 04:39 `play()` does not tap the board at all for 8 s (`OFFER`)
+after a level opens or an offer is closed, and then taps only once a screenshot shows the level with nothing over it (`in_level()`; else the
+log says `something is over the board`). Costs about 9 s a level. `popup:` lines tell how long after the last button an offer was closed.
 
 Before that, the user decided on 2026-12-31: the bot may go on, and purchase authentication stays **off**. So "Slide to buy" is the
 only barrier. **If the sheet opens again: one Back, leave the bot off, commit and push, and ask.**
