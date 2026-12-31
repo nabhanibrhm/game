@@ -21,11 +21,13 @@ class Solver:
     def __init__(self):
         self.exe = os.environ.get('NMSOLVE') or os.path.join(HERE, 'nmsolve.exe' if os.name == 'nt' else 'nmsolve')
         self.p, self.lock, self.ok = None, threading.Lock(), True
-        if not os.path.exists(self.exe):
+        source = os.path.join(HERE, 'nmsolve.c')
+        if not os.path.exists(self.exe) or os.path.exists(source) and os.path.getmtime(source) > os.path.getmtime(self.exe) + 60:
             gcc = shutil.which('gcc')
             extra = ['-march=core2', '-mfpmath=sse', '-static'] if os.name == 'nt' else []
-            self.ok = bool(gcc) and subprocess.run([gcc, '-std=gnu99', '-O3', '-ffast-math'] + extra +
+            built = bool(gcc) and subprocess.run([gcc, '-std=gnu99', '-O3', '-ffast-math'] + extra +
                                                    ['-o', self.exe, os.path.join(HERE, 'nmsolve.c'), '-lm']).returncode == 0
+            self.ok = built or os.path.exists(self.exe)
 
     def ask(self, b, seconds, most, skip=()):
         """(playouts, wins, whether the matches surely finish the level, matches), or None if the program fails."""

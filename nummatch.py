@@ -93,7 +93,8 @@ def slime_goal(a):
                 if x <= sx.start < x + 34 and part.sum() > 40 and 14 <= part.shape[0] <= 24 and part.shape[1] <= 18:
                     look = shape(part)
                     fit = {d: np.abs(look - SHAPES[d]).sum() for d in SHAPES}
-                    got.append((sx.start, min(fit, key=fit.get)))
+                    d = min(fit, key=fit.get)
+                    got.append((sx.start, 3 if d == 8 and look[9:13, :4].mean() < 0.5 else d))  # a 3 is open at the lower left
             count = int(''.join(str(d) for _, d in sorted(got)) or 3)
             return count if count < 30 else 3
     return 0
@@ -275,6 +276,9 @@ BUTTONS = [(np.asarray(Image.open(os.path.join(HERE, n)).convert('RGB'), dtype=n
 
 SKY = (540, 140)  # nothing to press here, whatever pops up
 PAY = False  # pay 180 coins for more numbers when a level is nearly won? Off since 2027-01-01: see "Coins" in HANDOFF.md
+BOMBS, SPARE = 3, 3  # bombs in one try, and how many always stay in stock
+HARD = set()  # levels that may take all bombs but one
+PONDER = 1.0  # seconds to think about a board with slimes: in nm_lab/sim2.py 1 s won about 60% of such levels, 0.15 s about 10%
 OFFER = 8  # seconds after a level opens in which an offer may still slide in: no taps in PRICE then
 PRICE = (130, 1560, 950, 1860)  # price buttons of offers are in here: x, y to x, y
 
@@ -356,6 +360,18 @@ def aim(board):
     """No goal in sight, but the level is not won: a hat still wants numbers next to it. Clearing whatever goes makes
     rows vanish, and that brings new ones there. So every number is a goal then."""
     return [[v + 10 if 0 < v < 10 else v for v in row] for row in board] if not goals(board) else board
+
+def starfish(board, slimes, before=False):
+    """planner.SLIMES for a board with slimes: how many are to come, plus 100 if the starfish sit diagonal to the slime, 200 if
+    above, below and beside it, 300 if there are none now. before: whether starfish were seen in this level."""
+    at = [(r, c) for r, row in enumerate(board) for c, v in enumerate(row) if 20 < v < 30]
+    kinds = [0, 0]
+    for r, c in at if len(at) == 1 else ():
+        for y in range(max(r - 1, 0), min(r + 2, len(board))):
+            for x in range(max(c - 1, 0), min(c + 2, COLS)):
+                if board[y][x] == HIDDEN:
+                    kinds[y == r or x == c] += 1
+    return slimes + (100 if kinds[0] > max(kinds[1], 1) else 200 if kinds[1] > 1 else 300 if before else 0)
 
 def togo(board, slimes):
     """Goals left. The board shows one slime at a time, the target box how many are wanted."""
@@ -564,6 +580,8 @@ def selected(a):
     return out
 
 class Player:
+    bombed, flipped, starry, lost = (None, 0, 0), False, None, 0  # defaults for the tests, which skip __init__
+
     def __init__(self):
         self.sh, self.eyes, self.ad = Shell(), Eyes(), None
         self.flat = 0  # times that a full board looked the same after scrolling
@@ -572,6 +590,10 @@ class Player:
         self.ended = None, None  # the board before the matches that should have won the level, and the first of them
         self.refused, self.synced, self.restarted = 0, 0, False  # refused matches and restarts for them in this try; a restart just now
         self.purse = []  # the last readings of the coins
+        self.starry = None  # the last level in which starfish were seen
+        self.bombed = [None, 0, 0]  # level and try, bombs used in it, times that no bomb could be used
+        self.flipped = False
+        self.slips = 0  # refused matches in this try that a swipe explains
         self.shoot = False  # keep a picture of the next board: what a restart changed
         self.unmeasured = 0  # times that measure() found nothing
         self.reopened = 0.0  # when the game was restarted last
@@ -673,11 +695,18 @@ class Player:
         x, im = 47, self.eyes.frame(-1, 0)[1]
         if im:
             a = np.asarray(im, dtype=np.int16)
-            for c in (0, 8, 7):  # not where the price button of an offer would be
-                at = int((X0 + DX * c) / 2)
-                if a[max(y0 // 2 - 30, 0):y0 // 2 + 31, at - 22:at + 23].max() < 130:
-                    x = int(X0 + DX * c)
-                    break
+            o = grid(a)
+            b = clear_read(a, o)
+            best = None
+            for r, row in enumerate(b):
+                y = int(Y0 + DY * r) + 2 * o
+                for c in (0, 8, 7) + ((6, 5, 4, 3, 2, 1) if y < 1400 else ()):  # not where the price button of an offer would be
+                    if 545 < y < 1890 and abs(y - y0) < 180 and (row[c] in (BLANK, WALL, ROCK, ICE) or row[c] < -10):
+                        cost = abs(y - y0) + (0 if row[c] == BLANK else 60)  # stones, ice and flowers cannot be selected either
+                        if best is None or cost < best[0]:
+                            best = cost, int(X0 + DX * c), y - y0
+            if best:
+                x, y0, y1 = best[1], y0 + best[2], min(max(y1 + best[2], 440), 1900)
         down = [(3, 47, 0), (3, 57, int(time.time() * 100) % 60000), (1, 330, 1), (3, 48, 8), (3, 58, 100), (3, 53, x * 2 // 3 if x != 47 else 47), (3, 54, y0 * 2 // 3), (0, 0, 0)]
         moves = [[(3, 54, (y0 + (y1 - y0) * k // steps) * 2 // 3), (0, 0, 0)] for k in range(1, steps + 1)]
         up = ('sleep %.2f; ' % hold if hold else '') + self.sh.events([(3, 57, -1), (1, 330, 0), (0, 0, 0)])  # hold: with 0.2 s the board drifts on for 1.7 s, with 0.6 s it stops
@@ -996,8 +1025,17 @@ class Player:
             if same == 6:
                 print('FINISH: matches do not go', flush=True)
                 break
+            if slimes:
+                planner.SLIMES = starfish(whole, slimes, self.starry == self.level)
+                if planner.SLIMES >= 100:
+                    self.starry = self.level
+            if self.bomb(whole, down):
+                down = down != self.flipped
+                tried, last, line, moved, age = None, None, [], True, 0
+                continue
             at = next((i for i, (x, _) in enumerate(line) if x == whole), None)
-            line = line[at:] if at is not None else (goals(whole) and solve(whole, 0.2)) or []
+            line = line[at:] if at is not None else (goals(whole) and solve(whole, PONDER if slimes else 0.2)) or []
+            line = self.saving(line, slimes)
             if any(pair in dead for _, pair in line):
                 line = []
             sure = bool(line)
@@ -1005,7 +1043,7 @@ class Player:
                 return done + self.finish_huge()
             if not line:  # no way to win seen: the best there is
                 board = whole
-                for pair in plan(whole, dead, 5 - age if slimes else BATCH)[0]:
+                for pair in plan(whole, dead, 5 - age if slimes else BATCH, seconds=PONDER if slimes else None)[0]:
                     line.append((board, pair))
                     board = after(board, pair)
             hits = [i for i, (x, pair) in enumerate(line) if any(20 < x[r][c] < 30 for r, c in pair)]
@@ -1247,8 +1285,16 @@ class Player:
             if same == 6:
                 print('HUGE: matches do not go', flush=True)
                 break
+            if slimes:
+                planner.SLIMES = starfish(whole, slimes, self.starry == self.level)
+                if planner.SLIMES >= 100:
+                    self.starry = self.level
+            if self.bomb(whole):
+                last, line = None, []
+                continue
             at = next((i for i, (x, _) in enumerate(line) if x == whole), None)
-            line = line[at:] if at is not None else (goals(whole) and solve(whole, 0.3)) or []
+            line = line[at:] if at is not None else (goals(whole) and solve(whole, PONDER if slimes else 0.3)) or []
+            line = self.saving(line, slimes)
             if any(pair in dead for _, pair in line):
                 line = []
             help = self.hammers > 0 and self.struck < 2 and slimes <= 1
@@ -1272,7 +1318,7 @@ class Player:
                 board = whole
                 stop = False
                 while not stop:
-                    more = plan(board, dead, 5 - age if slimes else BATCH)[0]
+                    more = plan(board, dead, 5 - age if slimes else BATCH, seconds=PONDER if slimes else None)[0]
                     for pair in more:
                         line.append((board, pair))
                         board = after(board, pair)
@@ -1415,11 +1461,100 @@ class Player:
         print('HAMMER: %s at row %d, column %d, a %s, %d goals, %d hammers left' % ('used' if done else 'NOT used', r, c, b[r][c], self.left, self.hammers), flush=True)
         return done
 
+    def bomb(self, whole, down=None):
+        """Finishes a level that is nearly won with free bombs: one collects the slime and the numbers of the marked 3x3 cells
+        around a number. Only if the bombs of this try can do what is left, at most with one match in between, and before the
+        last match is gone: the game ends the try then. down: which view shows. True if the board may have changed;
+        self.flipped says whether the other view shows now."""
+        self.flipped = False
+        if self.bombed[0] != (self.level, self.lost):
+            self.bombed = [(self.level, self.lost), 0, 0]
+        used, vain = self.bombed[1:]
+        if used >= BOMBS or vain >= 3 or not 0 < len(pairs(whole)) <= 3:
+            return False
+        a = self.seen_last
+        n = stock(a, 225) if a is not None else None
+        if n is None:  # a green plus instead of a number sells some, or shows an ad
+            return False
+        most = min(BOMBS - used, (3 if n == 35 else n) - (1 if self.level in HARD else SPARE))
+        slimes = slime_goal(a)
+        rest = [(r, c) for r, row in enumerate(whole) for c, v in enumerate(row) if 10 < v < 20 or 30 < v < RING or v in (ICE, ROCK, NONE) or v < -10]
+        spread = rest and (max(r for r, c in rest) - min(r for r, c in rest) > 2 or max(c for r, c in rest) - min(c for r, c in rest) > 2)
+        need = slimes + bool(rest)
+        if most < 1 or not need or spread or need > most + (len(pairs(whole)) > 1):
+            return False
+        got = planner.SOLVER.ask(whole, 0.5, BATCH)
+        if got and got[1] > 0.5 * got[0]:
+            return False  # likely won without
+        time.sleep(1.0)  # the last match may still be flying
+        for turn in range(2):
+            a = np.asarray(screencap().convert('RGB').resize((540, 1140)), dtype=np.int16)
+            o = grid(a)
+            b = clear_read(a, o) if in_level(a) and o is not None else []
+            if not b or stock(a, 225) is None:
+                print('BOMB: no board, or no number on the bomb', flush=True)
+                self.bombed[2] += 1
+                return False
+            slimes = slime_goal(a)
+            def worth(r, c):
+                near = {(y, x) for y in range(max(r - 1, 0), min(r + 2, len(b))) for x in range(max(c - 1, 0), min(c + 2, COLS))}
+                aims = sum((20 if slimes else 0) if 20 < b[y][x] < 30 else 1 if b[y][x] > 10 or b[y][x] == ICE or b[y][x] < -10 else 0 for y, x in near)
+                rest = pairs([[BLANK if (y, x) in near else v for x, v in enumerate(row)] for y, row in enumerate(b)])
+                return aims, min(len(rest), 3), -sum(b[y][x] > 0 for y, x in near)  # goals, matches that are left, few other numbers
+            spots = [(worth(r, c), r, c) for r, row in enumerate(b) for c, v in enumerate(row) if 0 < v < 30 and 500 < Y0 + DY * r + 2 * o < 1860]
+            if spots and max(spots)[0][0] >= (20 if slimes else 1):
+                break
+            if turn or len(whole) <= 12:
+                print('BOMB: no goal in reach', flush=True)
+                self.bombed[2] += 1
+                return self.flipped
+            self.look(down is None or not down, a)  # it is in the other view
+            self.flipped = True
+        _, r, c = max(spots)
+        def button():
+            q = np.asarray(screencap().convert('RGB').resize((540, 1140)), dtype=np.int16)
+            return q[985:992, 235:370].reshape(-1, 3).mean(0)
+        self.tap([(410, 1990)])
+        time.sleep(0.6)
+        k = button()
+        if np.ptp(k) > 25 or k.mean() < 90:  # not the gray button: something else came up
+            print('BOMB: no gray button, color %s: leaving it' % k.astype(int), flush=True)
+            self.bombed[2] += 1
+            return True
+        self.tap([(X0 + DX * c, Y0 + DY * r + 2 * o)])
+        time.sleep(0.4)
+        k = button()
+        if not (k[0] > 200 and k[2] < 100):  # not the orange button: nothing is chosen
+            self.tap([(300, 2014)])  # cancel
+            print('BOMB: nothing chosen, color %s: cancelled' % k.astype(int), flush=True)
+            self.bombed[2] += 1
+            return True
+        self.tap([(605, 2014)])
+        self.bombed[1] += 1
+        time.sleep(4.0)  # the bomb flies, and the next slime lands
+        z = np.asarray(screencap().convert('RGB').resize((540, 1140)), dtype=np.int16)
+        for name, q in (('before', a), ('after', z)):
+            Image.fromarray(q.astype(np.uint8)).save(os.path.join(HERE, 'new', 'bomb%d_%d_%s.png' % (self.level, int(time.time()), name)))
+        print('BOMB: number %d of this try, row %d, column %d of the view, a %s, slimes wanted %s, then %s, badge %s' % (
+            self.bombed[1], r, c, b[r][c], slimes, slime_goal(z), stock(z, 225)), flush=True)
+        self.behind(z)
+        return True
+
+    def saving(self, line, slimes):
+        """With few slimes left the plan stops while there are still matches: a bomb needs one that is left."""
+        if not 0 < slimes <= BOMBS or self.left > BOMBS + 1:
+            return line
+        return line[:next((i for i, (x, _) in enumerate(line) if i and len(pairs(x)) <= 3), None)]
+
     def strike(self, x, y):
         """Hammer, number, confirm. Each step only if the screen shows that the one before worked."""
         def button_color():
             a = np.asarray(screencap().resize((540, 1140)).convert('RGB'), dtype=np.int16)
             return a[985:992, 235:370].reshape(-1, 3).mean(0)
+        a = np.asarray(screencap().resize((540, 1140)).convert('RGB'), dtype=np.int16)
+        if not in_level(a) or stock(a) is None:
+            print('  no number on the hammer: not touching it', flush=True)  # a green plus sells some, or shows an ad
+            return False
         self.tap([(180, 1990)])
         time.sleep(0.6)
         k = button_color()
@@ -1447,6 +1582,11 @@ class Player:
         if not dead:
             for i, a in enumerate(pics):
                 Image.fromarray(a.astype(np.uint8)).save(os.path.join(HERE, 'new', 'nogo%d_%d.png' % (self.level, i)))
+        spot = {(int(x), int(y)) for a in pics for x, y in selected(a)}
+        if spot and len(pics) == 2 and self.slips < 4 and any(x < 200 or x > 870 for x, y in spot) and not any(c in (0, 7, 8) for _, c in pair):
+            self.slips += 1  # a swipe began on another number and selected it, so the match never came to be: try it again
+            self.refused -= 1
+            return
         dead |= {tuple(pair), tuple(pair[::-1])}
 
     def guess(self, b, o):
@@ -1455,14 +1595,14 @@ class Player:
         found = []
         for r, row in enumerate(b):
             for c, v in enumerate(row):
-                if v == NONE:
+                if v in (NONE, HIDDEN):  # also a number under a starfish
                     for k in range(1, 6):
                         x = [list(q) for q in b]
                         x[r][c] = k
                         found += [p for p in pairs(x) if (r, c) in p and p not in found and p[::-1] not in found]
         at = lambda q: (X0 + DX * q[1], Y0 + DY * q[0] + 2 * o)
         found = [p for p in found if not any(PRICE[0] < at(q)[0] < PRICE[2] and PRICE[1] < at(q)[1] < PRICE[3] for q in p)]  # an offer may slide in
-        for pair in found[:6]:
+        for pair in found[:12]:
             old = np.asarray(screencap(), dtype=np.int16)
             if grid(old) is None or button(old) or not clear_read(old, grid(old)) or abs(grid(old) - o) > 1:
                 return False  # something else came up
@@ -1517,7 +1657,7 @@ class Player:
         self.level += 1
         self.unmeasured = 0
         self.rescues, self.depth, self.flat, self.huge = 0, {}, 0, False
-        self.left, self.lost, self.paid, self.struck, self.refused, self.synced = 99, 0, False, 0, 0, 0
+        self.left, self.lost, self.paid, self.struck, self.refused, self.synced, self.slips = 99, 0, False, 0, 0, 0, 0
         json.dump({'level': self.level, 'counted': True, 'hammers': self.hammers, 'coins': self.coins}, open(STATE, 'w'))
         self.wins += 1
         out = self.sh.ask("dumpsys battery | grep -E 'level|temperature'").split()
@@ -1595,7 +1735,7 @@ class Player:
                     if moves:
                         clock, begun = now - begun, now
                         LUCK[0] = min(LUCK[0] + 1, 3)
-                        self.lost, self.left, self.paid, self.struck, self.refused, self.synced = self.lost + 1, 99, False, 0, 0, 0
+                        self.lost, self.left, self.paid, self.struck, self.refused, self.synced, self.slips = self.lost + 1, 99, False, 0, 0, 0, 0
                         self.depth, self.huge = {}, False  # after a restart in the middle of a try the board scrolled less far than this one
                         print('FAILED level %d after %d matches, %.0fs: trying again' % (self.level, moves, clock), flush=True)
                         for k, (m, x) in enumerate(film[-24:]):  # what led to it
@@ -1759,6 +1899,9 @@ class Player:
                             if empties(x, pair):
                                 gone = True  # a row empties
                                 break
+                if not scrolls and not hold and not pending and 0 < len(pairs(see)) <= 3 and now - opened > OFFER and self.bomb(see):
+                    offset, past, pending, known, alive = -1, [], {}, {}, time.time()
+                    continue
                 luck = 0.0
                 if todo and not scrolls and slimes <= 1 and not hold and not pending and 0 < goals(see) <= 5 and 0 < len(pairs(see)) <= 3 \
                         and self.hammers > 0 and self.struck < 2 and see != self.nohelp and any(v > 20 for row in see for v in row):
@@ -1839,6 +1982,12 @@ class Player:
                     print('not stuck: the picture still changes', flush=True)
                     self.eyes.restart()  # the video was behind
                     alive, past, pending, hold = time.time(), [], {}, 0.0
+                    continue
+                there = clear_read(shots[1], grid(shots[1]))
+                if now - begun <= 460 and there and (len(there) != len(b) or sum(u != v for p, q in zip(there, b) for u, v in zip(p, q)) > 3):
+                    print('not stuck: the video shows an old board', flush=True)
+                    self.eyes.restart()
+                    alive, past, pending, known, offset = time.time(), [], {}, {}, -1
                     continue
                 print('board', b, flush=True)
                 if self.guess(b, o):

@@ -1,6 +1,6 @@
 /* Search for Number Match: plays the level to its end in memory thousands of times (a search tree at the top, quick
    lucky play below it) and answers with the best matches found. planner.py talks to it over stdin and stdout:
-   in:  milliseconds, most matches, slimes to come, seed, rows, number of banned pairs, 4 numbers for each, the cells
+   in:  milliseconds, most matches, slimes to come (plus 100 * stars, see Board), seed, rows, number of banned pairs, 4 numbers for each, the cells
    out: playouts, wins, 1 if nothing was left to luck, number of matches, 4 numbers for each match (row, column, twice)
    Build commands: see the top of planner.py. */
 #include <stdio.h>
@@ -10,9 +10,12 @@
 #include <time.h>
 
 enum { C = 9, MAXR = 30, N = MAXR * C, MAXP = 1100, NODES = 60000 };
-enum { BLANK = 0, ROCK = -1, NONE = -2, ICE = -3, HIDDEN = -4, RING = 120 };
+enum { BLANK = 0, ROCK = -1, NONE = -2, ICE = -3, HIDDEN = -4, PAD = -9, RING = 120 };
+/* ICE is a lotus flower: under it is a number that is a goal too (PAD: a goal whose number is not known yet).
+   HAT - n is a green hat that wants n more numbers next to it and then throws THROW new grass; MAGIC - n one that throws nothing. */
+enum { HAT = -100, MAGIC = -110, THROW = 5 };
 
-typedef struct { int rows, goals, slimes, age; signed char v[N]; short id[N]; } Board;
+typedef struct { int rows, goals, slimes, age, stars; /* starfish around the slime: 0 none, 1 diagonal, 2 straight, 3 none now but later */ signed char v[N]; short id[N]; } Board;
 typedef struct { short a, b; } Pair;
 typedef struct { int kid, sib, n; float sum; Pair p; } Node;  /* first child, next sibling, visits, score */
 
@@ -23,15 +26,23 @@ static int number(void) { static const char k[9] = {1, 1, 2, 2, 3, 3, 4, 4, 5}; 
 
 /* -10 * layers - number is ice with a number that shines through: each number matched next to it takes a layer away. */
 /* RING + 1 to 5 is a number in a ring: it can be matched, and a new number takes its place, for ever. */
-static int is_goal(int v) { return (v > 10 && v < RING) || (v < 0 && v >= ICE) || v < -10; }
+static int is_goal(int v) { return (v > 10 && v < RING) || (v < 0 && v >= ICE) || v < -10 || v == PAD; }
 
 static int count_goals(const Board *b) {
     int g = 0;
-    for (int i = 0; i < b->rows * C; i++) g += is_goal(b->v[i]);
+    for (int i = 0; i < b->rows * C; i++) g += is_goal(b->v[i]) + (b->v[i] < HAT && b->v[i] > MAGIC ? THROW : 0);  /* the grass to come counts from the start */
+    return g;
+}
+
+/* How many numbers the hats still want. */
+static int wanted(const Board *b) {
+    int g = 0;
+    for (int i = 0; i < b->rows * C; i++) if (b->v[i] < HAT) g += b->v[i] > MAGIC ? HAT - b->v[i] : MAGIC - b->v[i];
     return g;
 }
 
 static void new_slime(Board *b) {
+    if (b->stars) b->stars = 1 + rnd() % 2;
     for (int k = 0; k < 40; k++) {
         int i = rnd() % (b->rows * C);
         if (b->v[i] > 0 && b->v[i] < 10) { b->v[i] += 20; b->goals++; b->age = 0; return; }
@@ -47,9 +58,20 @@ static void apply(Board *b, Pair p, int open) {
         for (int y = r ? r - 1 : 0; y <= r + 1 && y < b->rows; y++)
             for (int x = c ? c - 1 : 0; x <= c + 1 && x < C; x++) {
                 signed char *v = &b->v[y * C + x];
-                if (*v < -20) *v += 10;
+                if (*v < HAT) {  /* MAGIC itself is a full magic hat, MAGIC + 1 to HAT - 1 are green ones */
+                    if (++*v == HAT || *v == MAGIC) {
+                        int grass = *v == HAT ? THROW : 0;
+                        *v = BLANK; b->goals -= 1 + grass;
+                        for (int t = 0; open && grass && t < 80; t++) {
+                            int i = rnd() % (b->rows * C);
+                            if (b->v[i] > 0 && b->v[i] < 10 && i != p.a && i != p.b) { b->v[i] += 10; b->goals++; grass--; }
+                        }
+                    }
+                }
+                else if (*v < -20) *v += 10;
                 else if (*v < -10) { *v = -10 - *v; b->goals--; }
-                else if (*v == ROCK || *v == ICE) { *v = open ? number() : HIDDEN; b->goals--; }
+                else if (*v == ICE) { *v = open ? number() : HIDDEN; b->goals--; }
+                else if (*v == ROCK) { *v = open ? number() : HIDDEN; b->goals--; }
                 else if (*v == NONE) { *v = BLANK; b->goals--; }
             }
     }
@@ -83,7 +105,7 @@ static void apply(Board *b, Pair p, int open) {
 }
 
 static float P_NOISE = 0.4f, P_FLAT = 0.2f, P_UCB = 0.02f, P_AMAF = 400, P_PRIOR = 0.02f, P_SCARCE = 3, P_KEY = 1.5f, P_GRASS = 2, P_BOX = 6,
-             P_SLIME = 6, P_OPEN = 0.5f, P_FAR = 0.7f, P_MANY = 3, P_LEN = 0.2f, P_LOSS = 0.3f;
+             P_SLIME = 6, P_OPEN = 0.5f, P_FAR = 0.7f, P_MANY = 3, P_LEN = 0.2f, P_LOSS = 0.3f, P_HAT = 1.0f, P_REST = 0.3f, P_STAR = 1, P_COME = 0;  /* P_REST: how much what is left after the hats counts, against how soon they are full */
 
 /* Every pair that can be matched, and how good it looks: what it collects and opens, whether it uncovers a partner for
    a goal, and whether it uses up numbers of a color that goals still need. */
@@ -92,28 +114,44 @@ static int scan(const Board *b, Pair *p, float *w) {
     static float near[N], cell[N + 1];
     short above[C], slope[MAXR + C], other[MAXR + C], last = N, full[N], aim[N];
     int n = b->rows * C, m = 0, f = 0, g = 0, blockers = 0, plain[10] = {0}, want[10] = {0};
+    static char by[N];  /* next to a hat: while there is one, only these are aimed at, then the rest */
+    int hats = 0;
+    for (int i = 0; i < n; i++) if (b->v[i] < HAT) {
+        if (!hats++) memset(by, 0, n);
+        int r = i / C, c = i % C;
+        for (int y = r ? r - 1 : 0; y <= r + 1 && y < b->rows; y++) for (int x = c ? c - 1 : 0; x <= c + 1 && x < C; x++) by[y * C + x] = 1;
+    }
+    static char star[N];  /* four of the cells next to a slime are under starfish until it goes */
+    int stars = P_STAR > 0 && b->stars < 3 ? b->stars : 0;
+    if (stars) {
+        memset(star, 0, n);
+        for (int i = 0; i < n; i++) if (b->v[i] > 20 && b->v[i] < 30)
+            for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++)
+                if ((stars == 1 ? y && x : !y != !x) && i / C + y >= 0 && i / C + y < b->rows && i % C + x >= 0 && i % C + x < C) star[i + y * C + x] = 1;
+    }
     for (int i = 0; i < C; i++) above[i] = N;
     for (int i = 0; i < b->rows + C; i++) slope[i] = other[i] = N;
     memset(near, 0, sizeof(float) * n);
     for (int r = 0, i = 0; r < b->rows; r++)
         for (int c = 0; c < C; c++, i++) {
             int v = b->v[i];
+            if (stars && star[i] && v > -10 && v != ICE) v = -6;
             if (!v) continue;
             short *back[4] = {&last, &above[c], &slope[r - c + C - 1], &other[r + c]}, *nx = next[i];
             for (int d = 0; d < 4; d++) {
                 int j = *back[d];
                 *back[d] = i;
                 nx[d] = N; nx[d + 4] = j; next[j][d] = i;
-                if (v > 0 && j < N && b->v[j] > 0 && (v == b->v[j] || v % 10 == b->v[j] % 10)) { p[m].a = j; p[m++].b = i; }
+                if (v > 0 && j < N && b->v[j] > 0 && !(stars && star[j]) && (v == b->v[j] || v % 10 == b->v[j] % 10)) { p[m].a = j; p[m++].b = i; }
             }
             cell[i] = 0;
-            if (v > 10 && v < RING) aim[g++] = i;
+            if (hats ? v > 0 && v < RING && (by[i] || (v > 20 && v < 30)) : v > 10 && v < RING) aim[g++] = i;
             else if (v > 0) plain[v % 10]++;
-            else if (v >= ICE || v < -10) full[f++] = i;
+            else if ((v >= ICE || v < -10) && (!hats || by[i])) full[f++] = i;
         }
     for (int k = 0; k < f; k++) {
         int i = full[k], v = b->v[i], r = i / C, c = i % C;
-        float worth = P_OPEN * (v == NONE ? 1.5f : v == ROCK ? 1.0f : v < -20 ? 0.5f : 0.8f);
+        float worth = v < HAT ? P_HAT : P_OPEN * (v == NONE ? 1.5f : v == ROCK ? 1.0f : v < -20 ? 0.5f : 0.8f);
         for (int y = r ? r - 1 : 0; y <= r + 1 && y < b->rows; y++)
             for (int x = c ? c - 1 : 0; x <= c + 1 && x < C; x++) near[y * C + x] += worth;
         blockers = 1;
@@ -137,7 +175,7 @@ static int scan(const Board *b, Pair *p, float *w) {
     for (int k = 0; k < m; k++) {
         int v = b->v[p[k].a], u = b->v[p[k].b], q = v % 10;
         w[k] = cell[p[k].a] + cell[p[k].b] + (blockers ? near[p[k].a] + near[p[k].b] : 0);
-        if (v < 10 && u < 10 && want[q]) w[k] -= P_SCARCE * want[q] / (plain[q] - 1.0f);
+        if (hats ? !by[p[k].a] && !by[p[k].b] && want[q] && plain[q] > 1 : v < 10 && u < 10 && want[q]) w[k] -= P_SCARCE * want[q] / (plain[q] - 1.0f);
     }
     return m;
 }
@@ -171,8 +209,8 @@ int main(int argc, char **argv) {
     static Board root, d, s;
     static Pair ban[MAXP], p[MAXP], best[N], line[N], seen[N];
     static float w[MAXP];
-    float *knob[] = {&P_NOISE, &P_FLAT, &P_UCB, &P_AMAF, &P_PRIOR, &P_SCARCE, &P_KEY, &P_GRASS, &P_BOX, &P_SLIME, &P_OPEN, &P_FAR, &P_MANY, &P_LEN, &P_LOSS};
-    for (int i = 1; i < argc && i <= 15; i++) *knob[i - 1] = atof(argv[i]);
+    float *knob[] = {&P_NOISE, &P_FLAT, &P_UCB, &P_AMAF, &P_PRIOR, &P_SCARCE, &P_KEY, &P_GRASS, &P_BOX, &P_SLIME, &P_OPEN, &P_FAR, &P_MANY, &P_LEN, &P_LOSS, &P_HAT, &P_REST, &P_STAR, &P_COME};
+    for (int i = 1; i < argc && i <= 19; i++) *knob[i - 1] = atof(argv[i]);
     int ms, most, slimes, sd, rows, bans;
     while (scanf("%d %d %d %d %d %d", &ms, &most, &slimes, &sd, &rows, &bans) == 6) {
         clock_t start = clock();
@@ -190,9 +228,9 @@ int main(int argc, char **argv) {
             int v;
             if (scanf("%d", &v) != 1) return 1;
             root.v[i] = v; root.id[i] = i;
-            luck |= v > 60 || v == ROCK || v == ICE || v == HIDDEN;
+            luck |= v > 60 || v == ROCK || v == ICE || v == HIDDEN || v == PAD;
             slime |= v > 20 && v < 30;
-            numbers += v > 0 || v < -10;
+            numbers += v > 0 || (v < -10 && v > HAT);
         }
         for (int r = rows - 1; r >= 0; r--) {  /* blank rows at the end are not there */
             int c = 0;
@@ -201,13 +239,16 @@ int main(int argc, char **argv) {
             root.rows--;
         }
         root.goals = count_goals(&root);
-        root.slimes = slime ? slimes : 0;
+        int hats = wanted(&root);
+        root.slimes = slime ? slimes % 100 : 0;
+        root.stars = slimes / 100;
         luck |= slime;
         memset(am_sum, 0, sizeof am_sum); memset(am_n, 0, sizeof am_n);
         nodes = 1;
         memset(node, 0, sizeof(Node));
         int games = 0, wins = 0, best_n = N, out = 0, path[N], top = 0;
         Pair answer[N];
+        float best_v = 1e9f;
         d = root;  /* the board after the matches chosen so far */
         expand(&node[0], &d, ban, bans);
         for (int turn = 0; turn < most && node[top].kid; turn++) {
@@ -216,9 +257,9 @@ int main(int argc, char **argv) {
             do {
                 for (int batch = 0; batch < 8; batch++) {
                     static Board t;
-                    int at = top, len = 0, depth = 0;
+                    int at = top, len = 0, depth = 0, fast = hats ? -1 : 0, rest = 0;
                     s = d; t = d;
-                    for (int i = 0; i < s.rows * C; i++) if (s.v[i] == HIDDEN) s.v[i] = number();
+                    for (int i = 0; i < s.rows * C; i++) if (s.v[i] == HIDDEN) s.v[i] = number(); else if (s.v[i] == PAD) s.v[i] = 10 + number();
                     path[depth++] = at;
                     /* down the tree */
                     while (s.goals) {
@@ -242,6 +283,7 @@ int main(int argc, char **argv) {
                         line[len++] = q;
                         apply(&s, q, 1);
                         apply(&t, q, 0);
+                        if (fast < 0 && !wanted(&s)) { fast = len; rest = s.goals; }
                         at = pick;
                         path[depth++] = at;
                         if (!node[at].n) break;
@@ -263,12 +305,17 @@ int main(int argc, char **argv) {
                             seen[len].a = s.id[q.a]; seen[len].b = s.id[q.b];
                             line[len++] = q;
                             apply(&s, q, 1);
+                            if (fast < 0 && !wanted(&s)) { fast = len; rest = s.goals; }
                         }
                     }
                     int won = !s.goals;
-                    float score = won ? 1.0f - P_LEN * len / (numbers / 2 + 1) : P_LOSS * (1 - (float)s.goals / (root.goals + 1));
+                    float score = won ? 1.0f - P_LEN * len / (numbers / 2 + 1) : P_LOSS * (1 - (s.goals + P_COME * (s.slimes > 1 ? s.slimes - 1 : 0)) / (root.goals + 1 + P_COME * (root.slimes > 1 ? root.slimes - 1 : 0)));  /* also the slimes that did not even show up */
+                    if (hats) { int k = won ? 0 : wanted(&s); score = k ? P_LOSS * (1 - (float)k / hats) : 1 - fast / (numbers / 2 + 1.0f) * 1.0f - P_REST * rest / (root.goals + 1.0f); }
                     games++; wins += won;
-                    if (won && !luck && len < best_n) { best_n = len; memcpy(best, line, len * sizeof(Pair)); }
+                    if (hats && !luck && fast > 0 && fast + P_REST * rest < best_v) {  /* the way to the last full hat */
+                        best_v = fast + P_REST * rest; best_n = fast; memcpy(best, line, fast * sizeof(Pair));
+                    }
+                    if (won && !luck && !hats && len < best_n) { best_n = len; memcpy(best, line, len * sizeof(Pair)); }
                     for (int i = 0; i < depth; i++) {
                         Node *x = &node[path[i]];
                         if (!x->n) x->sum = 0;

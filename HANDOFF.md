@@ -118,6 +118,26 @@ It worked in real levels (230 twice, 235, 238, 240 to 242). It is also allowed w
   One hard test board that a hammer used to win is lost now. In 18 real levels (250 to 267) one hammer was used.
 - With two or more slimes still wanted no hammer is used.
 
+### Bombs
+
+A bomb works like the hammer: icon (410,1990), a number, then the orange button at 605,2014. It clears the numbers in the marked 3x3 cells and
+**counts for a slime in them** (target went from 3 to 2). A second trial cleared only the centre number as far as the picture 3 s later showed.
+Not known: whether grass in the area counts. `bomb()` uses up to 3 a try (`BOMBS`), keeps 3 in stock (`SPARE`), and only when bombs can do
+what is left, with 3 matches or fewer on the board and a win unlikely without. A tool is never tapped when its badge shows a green plus.
+`python nm_lab/bombtest.py <picture with a slime>` tests the steps without a phone.
+
+### Slimes and starfish
+
+- The four starfish sit either diagonal to the slime or above, below and beside it, about half and half. The second kind can hardly ever be hit
+  at once (3 of 22 pictures, against 9 of 25). They go when the slime goes. The solver knows both now (`starfish()`, `stars` in `nmsolve.c`).
+- **Thinking time matters most**: `PONDER` = 1 s for boards with slimes. In `nm_lab/sim2.py star` (8 slimes, like level 346) 0.15 s won
+  12 of 120, 1 s with the old solver 15 of 40, with the starfish 22 of 40. Level 346 was lost 31 times, and won at the fifth
+  try with all of it.
+- The slime count in the target box read a 3 as an 8. Fixed.
+- Swipes that begin on a number select it, and the next match is then refused. They now begin on blanks, stones or ice.
+- Refused matches on 336 and 346 shared one cell each time (such as (4,5) on 346) with nothing in the way: that cell seems locked in the game.
+  A restart mends it.
+
 ### Ice
 
 The number shines through the ice, and comes out as it looks. Clear ice (teal edge) has one layer, frosted ice (white edge) two.
