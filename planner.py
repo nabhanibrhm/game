@@ -9,6 +9,7 @@ import os, random, shutil, subprocess, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLS = 9
 BLANK, ROCK, NONE, ICE, HIDDEN, FACE, WALL = 0, -1, -2, -3, -4, -5, -6
+# -10 * layers - number: ice with a number that shines through. Each number matched next to it takes a layer away.
 RING = 120  # plus 1 to 5: a number in a ring, which gets a new number each time it is matched
 BATCH = int(os.environ.get('BATCH', '6'))
 THINK = float(os.environ.get('THINK', '0.15'))  # seconds for one plan
@@ -79,13 +80,17 @@ def after(b, pair):
             b[r][c] = HIDDEN
         elif b[r][c] == NONE:
             b[r][c] = BLANK
+        elif b[r][c] < -10:
+            for y, x in pair:
+                if max(abs(y - r), abs(x - c)) < 2 and b[r][c] < -10:
+                    b[r][c] = b[r][c] + 10 if b[r][c] < -20 else -10 - b[r][c]
     for r, c in pair:
         b[r][c] = (RING if b[r][c] > RING else b[r][c] // 30 * 30 - 30) + random.choice((1, 1, 2, 2, 3, 3, 4, 4, 5)) if b[r][c] > 60 else BLANK
     gone = {r for r, c in cells if not any(b[r])}
     return [row for r, row in enumerate(b) if r not in gone] + [[BLANK] * COLS for _ in gone]
 
 def goals(b):
-    return sum(10 < v < RING or v in (ROCK, ICE, NONE) for row in b for v in row)
+    return sum(10 < v < RING or v in (ROCK, ICE, NONE) or v < -10 for row in b for v in row)
 
 def empties(b, pair):
     """Whether a row may go away with this pair: those below move up then."""
@@ -141,9 +146,10 @@ def regroup(line, top, k, down):
     cells = [q for _, pair in line[:n] for q in pair]
     if n < 2 or len(set(cells)) < len(cells):  # a number used twice: keep the order
         return line
-    best = [None, None]
+    best, steps = [None, None], [0]
     def go(b, left, cost, view, out):
-        if best[0] is not None and cost >= best[0]:
+        steps[0] += 1
+        if steps[0] > 400 or best[0] is not None and cost >= best[0]:  # a long line has too many orders to try them all
             return
         if not left:
             if n < len(line):
@@ -165,7 +171,7 @@ def regroup(line, top, k, down):
 def freed(b, pair):
     """Blockers that open when this pair goes: all around both numbers."""
     near = {(r + i, c + j) for r, c in pair for i in (-1, 0, 1) for j in (-1, 0, 1) if 0 <= r + i < len(b) and 0 <= c + j < COLS}
-    return sum({ROCK: 1, ICE: 0.8, NONE: 1.5}.get(b[r][c], 0) for r, c in near)
+    return sum({ROCK: 1, ICE: 0.8, NONE: 1.5}.get(b[r][c], 0.8 if b[r][c] < -10 else 0) for r, c in near)
 
 def gain(b, pair):
     return freed(b, pair) + sum(0 if b[r][c] > RING else 9 if b[r][c] > 30 else 15 if b[r][c] > 20 else 3 if b[r][c] > 10 else 0 for r, c in pair)

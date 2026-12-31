@@ -1,16 +1,14 @@
-# Handoff, 2026-12-31 16:55
+# Handoff, 2026-12-31 20:15
 
 ## Where things stand
 
 **Number Match: Ten Crush** (`net.happywit.numberblast`) - **the current game**, against friends' AI
-- Goal: first to reach **level 2001**. Now playing **level 224** (`nummatch.json`). Stopped at 16:51 because Google Play's
-  payment sheet opened, see "Payment sheet". **The bot stays off until the user has answered.**
-- The board of level 224 is open in the game with the "First purchase offer" on it. Close that with its X (top right).
-- Level 184 to 224 took 83 minutes, with a lot of repairs in between. Levels 211 to 224 took about 85 s each. At 60 to 85 s
-  a level the rest takes 30 to 42 hours.
-- Battery 60%, 43 C. On the laptop's USB port it lost about 4% an hour. The user said: keep going until 15%.
-- 150 game coins, 18 hammers, 10 bombs. 180 coins each went to levels 194, 198, 200 and twice to 201 (198 and 201 were lost anyway).
-- Not tested in the game yet: a hammer in a real level, and the longer wait for offers (`OFFER`).
+- Goal: first to reach **level 2001**. Now playing **level 248** (`nummatch.json`), at 20:15 on 2026-12-31.
+- Battery 85%, 41 C. On the laptop's USB port it lost about 4% an hour before, 4% in 42 minutes now. The user said: keep going until 15%.
+- 150 game coins, 9 hammers, 10 bombs. 180 coins each went to levels 194, 198, 200 and twice to 201 (198 and 201 were lost anyway).
+- Level 224 to 230 took about 90 s each. Level 230 took 18 minutes and many tries, see "Refused matches".
+  Since then: winning tries took 69 to 161 s, about 110 s on average (levels 236 to 248; boards now have 22 to 26 rows). With lost tries
+  and repairs it was about 190 s a level. At 110 to 190 s a level the rest takes 54 to 92 hours.
 
 **X2 Puzzle** (`com.unicostudio.x2number`) - finished
 - **Step 250 reached**, the goal, at 22:33 (checked in the game's own popup). Record tile 512v,
@@ -43,7 +41,9 @@ buttons in the price zone (`PRICE`) are pressed only after 2.5 s without movemen
 
 It opened a **third time at 16:51** (Rp 16.000, "First purchase offer", level 224). Again nothing was bought; one Back closed it.
 Most likely cause: the bot stays away from the price zone for some seconds after a level opens, but counted them from the
-win, not from the last "Next Level" tap. Changed after that, not run yet: it counts from the last button and waits 8 s (`OFFER`).
+win, not from the last "Next Level" tap. Changed after that: it counts from the last button and waits 8 s (`OFFER`).
+
+After it the user said: go on, and always close an offer with its X.
 
 Before that, the user decided on 2026-12-31: the bot may go on, and purchase authentication stays **off**. So "Slide to buy" is the
 only barrier. **If the sheet opens again: one Back, leave the bot off, commit and push, and ask.**
@@ -78,7 +78,29 @@ The user allowed free hammers and bombs on 2026-12-31, when a level is nearly wo
 not known. `hammer()` uses at most 2 hammers a try, with 5 goals or fewer and 3 matches or fewer left, when the solver sees
 no way to win without, and sees one with it. It must come before the last match is gone: the game ends the try then.
 Tap the hammer, the number, then the orange "Hammer" button; the X cancels. It takes away one number and nothing around it.
-`hammers` in `nummatch.json` is the count. Not known: whether it hits a slime.
+It worked in real levels (230 twice, 235, 238, 240 to 242). It is also allowed with one last slime left. Not known: whether it hits a slime.
+
+- The bot reads the count from the badge on the hammer (`stock()`), so chests and hammers used by hand are counted. A 3 and a 5 look
+  alike there; such a number is skipped. A hammer counts as used when that number goes down.
+- With rings left, a way to win may need luck. Near the end the bot compares the odds and takes a hammer if they are clearly better with
+  one: 65 of 68 made-up endgames won against 49, with 38 hammers instead of 10 (`python nm_lab/ringham.py . 0 24`).
+
+### Ice
+
+The number shines through the ice, and comes out as it looks. Clear ice (teal edge) has one layer, frosted ice (white edge) two.
+Each of the two numbers of a match next to it takes one layer away, so a match can take both. In the code ice is `-10 * layers - color`;
+`-3` is ice that could not be read (a snow cap, not seen melting yet). Checked with 11 recorded pairs of scans. In simulation it takes
+4.5 looks a level instead of 23. Asking the solver for 12 matches a look instead of 6 did not help (154 simulated boards).
+
+### Refused matches
+
+- A tap that got lost, or a swipe that began on a number, leaves that number selected (a lighter tile). `selected()` sees it and
+  `cleared()` taps only what is missing. Swipes now begin on an empty cell if they can.
+- The picture can differ from what the game has in memory: two 7s stayed on the board of level 230 and were refused for minutes, and
+  after a restart of the game the level was won. `resync()` restarts the game after two refused matches, twice a try at most (`RESYNC`).
+- A wrong join looks the same. `joined at 6 instead of 11` in the log means a wrong height was remembered; it is forgotten after each lost try now.
+- "HUGE: row N does not show" costs about 10 s, some levels have one. The cause is not known yet.
+- `DESYNC=1 python nm_lab/finish_test.py slime 8` simulates a game that refuses matches.
 
 ### Tall boards
 
@@ -110,6 +132,8 @@ Tap the hammer, the number, then the orange "Hammer" button; the X cancels. It t
 
 ### Learned while playing
 
+- Level 242 hung for 4 minutes: `regroup()` tried every order of a plan of 17 matches. It stops after 400 steps now. If nothing is
+  tapped for 2 minutes, the log gets a line `Error: nothing tapped` with the place in the code.
 - Two fails on one level usually meant a reading error, not bad luck. Compare `new/fail<level>_*.jpg` with what
   `python nummatch.py look <picture>` reads. Fixed so far: numbers shining through slimes, slimes in the target box, tapped rings.
 - A scroll sometimes does not register. How far a board scrolls stays the same for the whole level, so `joined()`

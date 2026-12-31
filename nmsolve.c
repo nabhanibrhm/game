@@ -21,8 +21,9 @@ static unsigned rnd(void) { seed = seed * 1664525u + 1013904223u; return seed >>
 static float frnd(void) { return (rnd() & 0xffff) / 65536.0f; }
 static int number(void) { static const char k[9] = {1, 1, 2, 2, 3, 3, 4, 4, 5}; return k[rnd() % 9]; }
 
+/* -10 * layers - number is ice with a number that shines through: each number matched next to it takes a layer away. */
 /* RING + 1 to 5 is a number in a ring: it can be matched, and a new number takes its place, for ever. */
-static int is_goal(int v) { return (v > 10 && v < RING) || (v < 0 && v >= ICE); }
+static int is_goal(int v) { return (v > 10 && v < RING) || (v < 0 && v >= ICE) || v < -10; }
 
 static int count_goals(const Board *b) {
     int g = 0;
@@ -46,7 +47,9 @@ static void apply(Board *b, Pair p, int open) {
         for (int y = r ? r - 1 : 0; y <= r + 1 && y < b->rows; y++)
             for (int x = c ? c - 1 : 0; x <= c + 1 && x < C; x++) {
                 signed char *v = &b->v[y * C + x];
-                if (*v == ROCK || *v == ICE) { *v = open ? number() : HIDDEN; b->goals--; }
+                if (*v < -20) *v += 10;
+                else if (*v < -10) { *v = -10 - *v; b->goals--; }
+                else if (*v == ROCK || *v == ICE) { *v = open ? number() : HIDDEN; b->goals--; }
                 else if (*v == NONE) { *v = BLANK; b->goals--; }
             }
     }
@@ -106,11 +109,11 @@ static int scan(const Board *b, Pair *p, float *w) {
             cell[i] = 0;
             if (v > 10 && v < RING) aim[g++] = i;
             else if (v > 0) plain[v % 10]++;
-            else if (v >= ICE) full[f++] = i;
+            else if (v >= ICE || v < -10) full[f++] = i;
         }
     for (int k = 0; k < f; k++) {
         int i = full[k], v = b->v[i], r = i / C, c = i % C;
-        float worth = P_OPEN * (v == NONE ? 1.5f : v == ROCK ? 1.0f : 0.8f);
+        float worth = P_OPEN * (v == NONE ? 1.5f : v == ROCK ? 1.0f : v < -20 ? 0.5f : 0.8f);
         for (int y = r ? r - 1 : 0; y <= r + 1 && y < b->rows; y++)
             for (int x = c ? c - 1 : 0; x <= c + 1 && x < C; x++) near[y * C + x] += worth;
         blockers = 1;
@@ -189,7 +192,7 @@ int main(int argc, char **argv) {
             root.v[i] = v; root.id[i] = i;
             luck |= v > 60 || v == ROCK || v == ICE || v == HIDDEN;
             slime |= v > 20 && v < 30;
-            numbers += v > 0;
+            numbers += v > 0 || v < -10;
         }
         for (int r = rows - 1; r >= 0; r--) {  /* blank rows at the end are not there */
             int c = 0;
