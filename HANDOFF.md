@@ -1,15 +1,16 @@
-# Handoff, 2026-12-31 11:55
+# Handoff, 2026-12-31 16:55
 
 ## Where things stand
 
 **Number Match: Ten Crush** (`net.happywit.numberblast`) - **the current game**, against friends' AI
-- Goal: first to reach **level 2001**. Now playing **level 184** (`nummatch.json`). Stopped at 11:53 on the user's request,
-  in the middle of a try; the board is open in the game.
-- Level 151 to 184 took 37 minutes, about 67 s a level with failed tries. At that pace the rest takes about 34 hours.
-  Levels 141 to 150 had boards of up to 27 rows and took over 3 minutes each, before the speed fixes of 11:10.
-- Battery 42%, 41 C. On the work computer's USB port it lost about 9% an hour, so it needs a stronger charger.
-- 610 game coins. 900 were spent today, 180 each on levels 150, 159, 173, 183 and 184 (184 was lost anyway).
-- Tested without the phone only, not yet in the game: skipping a match that does not go (`refuse()`).
+- Goal: first to reach **level 2001**. Now playing **level 224** (`nummatch.json`). Stopped at 16:51 because Google Play's
+  payment sheet opened, see "Payment sheet". **The bot stays off until the user has answered.**
+- The board of level 224 is open in the game with the "First purchase offer" on it. Close that with its X (top right).
+- Level 184 to 224 took 83 minutes, with a lot of repairs in between. Levels 211 to 224 took about 85 s each. At 60 to 85 s
+  a level the rest takes 30 to 42 hours.
+- Battery 60%, 43 C. On the laptop's USB port it lost about 4% an hour. The user said: keep going until 15%.
+- 150 game coins, 18 hammers, 10 bombs. 180 coins each went to levels 194, 198, 200 and twice to 201 (198 and 201 were lost anyway).
+- Not tested in the game yet: a hammer in a real level, and the longer wait for offers (`OFFER`).
 
 **X2 Puzzle** (`com.unicostudio.x2number`) - finished
 - **Step 250 reached**, the goal, at 22:33 (checked in the game's own popup). Record tile 512v,
@@ -40,7 +41,11 @@ The bot opened Google Play's payment sheet twice on 2026-12-31 (00:47, Rp 16.000
 around x 170 to 780, y 1600 to 1750. Now "Tap to play" is a tap on the empty sky, PLAY is tapped at 540,1845, and
 buttons in the price zone (`PRICE`) are pressed only after 2.5 s without movement.
 
-The user decided on 2026-12-31: the bot may go on, and purchase authentication stays **off**. So "Slide to buy" is the
+It opened a **third time at 16:51** (Rp 16.000, "First purchase offer", level 224). Again nothing was bought; one Back closed it.
+Most likely cause: the bot stays away from the price zone for some seconds after a level opens, but counted them from the
+win, not from the last "Next Level" tap. Changed after that, not run yet: it counts from the last button and waits 8 s (`OFFER`).
+
+Before that, the user decided on 2026-12-31: the bot may go on, and purchase authentication stays **off**. So "Slide to buy" is the
 only barrier. **If the sheet opens again: one Back, leave the bot off, commit and push, and ask.**
 
 ### Running it
@@ -64,6 +69,17 @@ When no pair is left, "Continue?" sells more numbers for 180 coins. `play()` pay
 tries (a restart of the bot forgets those). Report each use. Never tap "FREE" (a video ad), "Try Free" (a subscription)
 or the Rp offers on the same popup.
 
+`nummatch.json` holds `coins`, at least what is there: wins are not added, so correct it by hand now and then. The bot pays
+only when it has 180, and only with 1 goal or more left (0 means that something was misread).
+
+### Hammers
+
+The user allowed free hammers and bombs on 2026-12-31, when a level is nearly won. Bombs are not built in: what they clear is
+not known. `hammer()` uses at most 2 hammers a try, with 5 goals or fewer and 3 matches or fewer left, when the solver sees
+no way to win without, and sees one with it. It must come before the last match is gone: the game ends the try then.
+Tap the hammer, the number, then the orange "Hammer" button; the X cancels. It takes away one number and nothing around it.
+`hammers` in `nummatch.json` is the count. Not known: whether it hits a slime.
+
 ### Tall boards
 
 12 rows show at once. How `finish()` handles a board depends on its height, which it finds by itself:
@@ -74,6 +90,8 @@ or the Rp offers on the same popup.
 - 27 rows or more, or when the bottom is blank: `finish_huge()` pages through the board (`survey()`) and follows the
   solver's way without looking at everything again. The solver takes up to 30 rows. It needs far fewer scrolls, so it may
   be worth using for lower boards too (not tried).
+- Boards of up to 24 rows without slimes now go through `finish_huge()` too, from the start of the level, with two quick swipes a scan.
+- With slimes, `finish()` looks only at the half that shows and works out the other half (40% fewer scrolls in simulation).
 - Restarting the game brings back the same board, so a restart alone does not free a stuck one.
 - Hold the finger still for 0.6 s at the end of a drag. With 0.2 s the board drifts on for 1.7 s.
 - `python nm_lab/tall_test.py 28 3` plays rendered boards of 28 rows through the real reading, scrolling and joining.
@@ -85,7 +103,9 @@ or the Rp offers on the same popup.
 - Slime: match its number; it moves after 5 matches. Boulders stay for ever.
 - **Green hat** ("5/7"): fills like a magic hat, then throws new grass on the board. The bot fills these first.
 - **Magic hat** ("6/8"): fills as the cells around it are cleared. **Ring**: never used up, each match gives it a new number.
-- Lily pads count like grass. **Lotus flower** on a pad (new at level 184): what it does is not known, read as a blocker.
+- Lily pads count like grass. **Lotus flower** on a pad: a match next to it opens it, there is a number on a pad below.
+- **Pink slime** (from level 201): sits dizzy, with stars around its head, between two **starfish**. A starfish covers a cell, which
+  may be blank or not. Matches go through it if the cell is blank; the bot tries that only when no other match is left.
 - A lost level starts again from the same board. Boards of up to 27 rows were seen.
 
 ### Learned while playing
@@ -97,6 +117,7 @@ or the Rp offers on the same popup.
 - `finish()` plays tall boards with both halves known. `python nm_lab/finish_test.py slime 16` tests it without a phone.
 - A magic hat can still want a match when the bot counts 0 goals (level 183).
 - The same match was tapped for 100 s on level 184 without going. It is now skipped, and pictures are saved as `new/nogo*`.
+- A new video stream takes a while to start. Until it does, `play()` uses screenshots and never the old picture.
 - The video can freeze on a popup that is already closed. After two tries to close one, the video is restarted.
 - Screenshots take 2.3 s on WSL, so `look()` uses the video and falls back to them only when it must (`shot` in `spent:`).
 - Each `LEVEL` line is followed by `spent:`, the seconds that went into thinking, tapping and scrolling. Scrolling is
