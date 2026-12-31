@@ -1,11 +1,11 @@
-# Handoff, 2027-01-01 01:14
+# Handoff, 2027-01-01 01:25
 
 ## Where things stand
 
 **Number Match: Ten Crush** (`net.happywit.numberblast`) - **the current game**, against friends' AI
-- Goal: first to reach **level 2001**. Now playing **level 326** (`nummatch.json`), at 01:14 on 2027-01-01.
+- Goal: first to reach **level 2001**. Now playing **level 330** (`nummatch.json`), at 01:25 on 2027-01-01.
 - Battery 80%, 41 C at 01:12; it was 89% at 23:24. The user said: keep going until 15%.
-- 2 hammers, 13 bombs, 230 coins. Both are read from the screen since 01:10, see "Level 323". 180 coins went to level 296 twice, at 00:13 (lost anyway) and 00:15 (won).
+- 0 hammers, 13 bombs, 50 coins. Both are read from the screen since 01:10, see "Level 323". 180 coins went to level 296 twice, at 00:13 (lost anyway) and 00:15 (won), and to 326 at 01:13 (lost).
 - Pace, lost tries included: levels 243 to 248 about 190 s each. Levels 248 to 250 (27 rows) took hours with repairs and the crash
   below; the last lost try on 250 alone took 278 s. Levels 251 to 268 took about 48 s each and none was lost, but **their boards are
   lower** (mostly 12 to 19 rows), so this does not show how much faster the bot itself is. Expect it to slow down again on tall boards.
@@ -85,6 +85,13 @@ gone. The bot had stopped at 21:02 with "another app is in front". It was not re
 
 ### Coins
 
+**Paying is switched off since 01:15 on 2027-01-01** (`PAY = False` in `nummatch.py`), until it is clear that a revived board is played well.
+Eight payments in `num.log`: 3 won the level (194, 200, the second on 296), 5 did not (198, twice 201, the first on 296, 326).
+The one on 326 was lost by a reading error: a starfish came to sit on a cell that had been blank, the bot took it for blocked, and so did
+not see that four matches would win (checked in the solver, no hammer needed). Now a starfish on a cell that was blank just before counts as blank.
+It also took a way that needs a lucky slime jump for a sure one, and did not think about a hammer (now it does), and counted 1 goal left where
+the target box wanted 2 slimes (`togo()` counts them now).
+
 The user allowed game coins on 2026-12-31: "if we have enough coin when no number left, you can use it but use it wisely".
 When no pair is left, "Continue?" sells more numbers for 180 coins. `play()` pays only if the button shows exactly 180
 (`numrevive_180.png`), once a try, with 2 goals or fewer left in a try longer than 90 s or 70 matches, or 5 or fewer after two failed
@@ -134,13 +141,12 @@ Each of the two numbers of a match next to it takes one layer away, so a match c
 
 ### Holes
 
-A cell where a hat stood is blank **without a faint old number**. On level 250 the game refused a match across such a hole, and its hand icon
-(how many matches there are, up to 5) counted 2 where the bot saw 3. In 17 saved pictures with holes no match went across one.
-The level was won right after a restart of the game, as was level 230. So probably a hole blocks matches until the game is restarted.
-**Not proven**: there is no picture of the board after such a restart. The bot now keeps one as `new/after<level>_*.png`: look at it.
-
-- Holes are read as `HOLE` (-8), which blocks. After a restart of the game they count as blanks until the try ends (`HOLES`).
-- If only a match across a hole can still win, `across_hole()` restarts the game at once (`HOLE:` in the log). Not seen in the game yet.
+A cell where a hat stood is blank **without a faint old number**. Matches go across it like across any blank. From level 250 to 328 the bot
+took such cells for blocked (`HOLE`, -8), because on level 250 the game refused a match across one and its hand icon (how many matches there
+are, up to 5) counted 2 where the bot saw 3; the level was won right after a restart. Against it: on level 328 the hand icon counted 1, no
+restart had been made, and the only match there was went across a hole. On 318 and 323 such matches were counted and went after a restart. So 250
+was probably out of step with its picture, which a restart mends. The rule is off (`HOLES = [False]`), its code is still there.
+The hand icon is a good check of what the bot reads: compare it with `pairs()`.
 
 ### Tall boards
 
@@ -202,9 +208,10 @@ often one match per look of 3.5 s. Planning on past it won 46 to 49 of 60 simula
   (`in_level()`): true for every kept picture of a level, false for all kept offers and popups.
 - Level 323 was lost 4 times and won at 01:07. No new tile: rings that give any number, so luck decides at the end. No hammer was right: none
   would have reached the 0.7 that is asked with few left. The rule stays: the three used on 310, 313 and 315 all won their level.
-- The hidden restarts on 313, 318 and 323 came from the hole rule (`HOLE:` in the log). After a restart matches do go across holes: one
-  went on 323, and the hand icon counted one on 318. That holes block before a restart rests on level 250 only.
-  Restarts set the clock back, so the seconds in `LEVEL` and `FAILED` lines are too low then.
+- The hidden restarts on 313, 318 and 323 came from the hole rule (`HOLE:` in the log), and **that rule was wrong**: on level 328, without any
+  restart, the hand icon counted one match and the only one there was went across a hole; the bot did not see it and got stuck. Holes are
+  plain blanks (`HOLES` is off). On level 250 the game was probably out of step. Restarts set the clock back, so the seconds in `LEVEL`
+  and `FAILED` lines are too low then.
 - "1 goals" beside a target of 20 is no misreading: with a green hat only the numbers next to it count, because it is filled first.
 - Hammers and coins drifted because a 3 and a 5 on the badge look alike (then the smaller one is taken now) and coins were never read.
   Now `look()` reads both and takes a number over after three equal readings.

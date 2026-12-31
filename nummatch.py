@@ -123,7 +123,8 @@ ROUND = (ROUND > 17) & (ROUND < 25)  # where the edge of a ring is
 LOTUS = -7  # inside read() only
 HOLE = -8  # a blank without a faint old number, where a hat stood: the game lets no match go across it. It seems to forget that when
 # it is restarted (levels 230 and 250 were won right after a restart), so HOLES is off after a restart, for the rest of the try.
-HOLES = [True]
+# Off since level 328: there the hand icon counted a match across a hole without any restart. Level 250 was probably out of step.
+HOLES = [False]
 CLEAR = {1: (-42, -2), 2: (40, 33), 3: (-6, -39), 4: (-42, -39), 5: (39, -4)}  # the tint of a number under ice: red and green less blue
 SNOW = {1: (-108, -22), 2: (-46, -1), 3: (-76, -50), 4: (-111, -43), 5: (-45, -23)}  # under a snow cap, measured in the middle
 FROST = {1: (-88, -27), 2: (-12, 1), 3: (-51, -48), 4: (-95, -49), 5: (-7, -28)}
@@ -273,6 +274,7 @@ BUTTONS = [(np.asarray(Image.open(os.path.join(HERE, n)).convert('RGB'), dtype=n
            for n in sorted(os.listdir(HERE)) if n.startswith('numpop_')]
 
 SKY = (540, 140)  # nothing to press here, whatever pops up
+PAY = False  # pay 180 coins for more numbers when a level is nearly won? Off since 2027-01-01: see "Coins" in HANDOFF.md
 OFFER = 8  # seconds after a level opens in which an offer may still slide in: no taps in PRICE then
 PRICE = (130, 1560, 950, 1860)  # price buttons of offers are in here: x, y to x, y
 
@@ -354,6 +356,10 @@ def aim(board):
     """No goal in sight, but the level is not won: a hat still wants numbers next to it. Clearing whatever goes makes
     rows vanish, and that brings new ones there. So every number is a goal then."""
     return [[v + 10 if 0 < v < 10 else v for v in row] for row in board] if not goals(board) else board
+
+def togo(board, slimes):
+    """Goals left. The board shows one slime at a time, the target box how many are wanted."""
+    return goals(board) + (slimes - sum(20 < v < 30 for row in board for v in row) if slimes else 0)
 
 def open_holes(board):
     return [[BLANK if v == HOLE else v for v in row] for row in board]
@@ -941,6 +947,8 @@ class Player:
                 # what the matches must have left, with the view that shows put over it
                 guess = whole
                 whole = whole[:k] + views[True][0] if down else views[False][0] + whole[len(views[False][0]):]
+                if len(whole) == len(guess):  # a starfish came to sit on a blank: matches go through it
+                    whole = [[BLANK if u == HIDDEN and v == BLANK else u for u, v in zip(p, q)] for p, q in zip(whole, guess)]
                 other = whole[:k] if down else whole[len(views[False][0]):]
                 odd = sum(u != v and not any(q in (FACE, HIDDEN) or 20 < q < 30 for q in (u, v)) for p, q in zip(guess, whole) for u, v in zip(p, q))
                 moved = len(whole) != len(guess) or odd or any(v == HIDDEN for row in other for v in row) or \
@@ -971,7 +979,7 @@ class Player:
                 elif len(at) != 1 or age > 4:
                     age = 3
                 hopped = False
-            self.left = goals(whole)
+            self.left = togo(whole, slimes)
             whole = aim(whole)
             same = same + 1 if whole == last else 0
             last = whole
@@ -1223,7 +1231,7 @@ class Player:
                 elif at != 1 or age > 4:
                     age = 3
                 hopped = False
-            self.left = goals(whole)
+            self.left = togo(whole, slimes)
             whole = aim(whole)
             same = same + 1 if whole == last else 0
             last = whole
@@ -1507,7 +1515,7 @@ class Player:
 
     def won(self, took, moves):
         self.level += 1
-        HOLES[0], self.unmeasured = True, 0
+        self.unmeasured = 0
         self.rescues, self.depth, self.flat, self.huge = 0, {}, 0, False
         self.left, self.lost, self.paid, self.struck, self.refused, self.synced = 99, 0, False, 0, 0, 0
         json.dump({'level': self.level, 'counted': True, 'hammers': self.hammers, 'coins': self.coins}, open(STATE, 'w'))
@@ -1587,7 +1595,6 @@ class Player:
                     if moves:
                         clock, begun = now - begun, now
                         LUCK[0] = min(LUCK[0] + 1, 3)
-                        HOLES[0] = True
                         self.lost, self.left, self.paid, self.struck, self.refused, self.synced = self.lost + 1, 99, False, 0, 0, 0
                         self.depth, self.huge = {}, False  # after a restart in the middle of a try the board scrolled less far than this one
                         print('FAILED level %d after %d matches, %.0fs: trying again' % (self.level, moves, clock), flush=True)
@@ -1623,7 +1630,7 @@ class Player:
                         alive, offset = time.time(), -1
                         continue
                 if now - alive > 1.2 and now - closed > 1.5 and revivable(a) and not self.paid:
-                    pay = self.coins >= 180 and 0 < self.left <= (5 if self.lost >= 2 else 2 if now - begun > 90 or moves > 70 else 0)  # a short try is cheaper to play again; a restart sets the clock back
+                    pay = PAY and self.coins >= 180 and 0 < self.left <= (5 if self.lost >= 2 else 2 if now - begun > 90 or moves > 70 else 0)  # a short try is cheaper to play again; a restart sets the clock back
                     print('no pairs left, %d goals, %d failed tries: %s' % (self.left, self.lost, 'COINS: paying 180' if pay else 'not paying'), flush=True)
                     self.paid = True  # once a try, also when the tap did nothing
                     if pay:
@@ -1681,6 +1688,8 @@ class Player:
                 for c, v in enumerate(row):
                     if v == FACE:
                         row[c] = (20 if slimes else 0) + known[r, c] if known.get((r, c)) else NONE if slimes else HIDDEN
+                    elif v == HIDDEN and known.get((r, c)) == BLANK:
+                        row[c] = BLANK  # a starfish came to sit on a blank: matches go through it
                     elif v >= 0:
                         known[r, c] = v % 10
                         if 20 < v < 30 and not slimes:
@@ -1728,7 +1737,7 @@ class Player:
                 todo = []
                 scrolls = o > 0 or any(see[-1])
                 if not scrolls:
-                    self.left = goals(see)
+                    self.left = togo(see, slimes)
                 early = not slimes and now - max(opened, closed) > OFFER  # an offer may still pop up before that
                 if scrolls and not hold and moves - asked >= 8 and (goals(see) or early) and \
                         (early or moves >= 55 and sum(v > 0 for row in see for v in row) <= 60) and not any(now - t < 0.8 for t, _ in pending.values()):
@@ -1752,8 +1761,8 @@ class Player:
                                 break
                 luck = 0.0
                 if todo and not scrolls and slimes <= 1 and not hold and not pending and 0 < goals(see) <= 5 and 0 < len(pairs(see)) <= 3 \
-                        and self.hammers > 0 and self.struck < 2 and see != self.nohelp and any(v > 60 for row in see for v in row):
-                    got = planner.SOLVER.ask(see, 0.2, BATCH)  # a ring gets any number: the way to win may need luck
+                        and self.hammers > 0 and self.struck < 2 and see != self.nohelp and any(v > 20 for row in see for v in row):
+                    got = planner.SOLVER.ask(see, 0.2, BATCH)  # a ring gets any number, a slime jumps anywhere: the way to win may need luck
                     luck = got[1] / max(got[0], 1) if got else 1.0
                     if luck < 0.6:
                         todo = []
