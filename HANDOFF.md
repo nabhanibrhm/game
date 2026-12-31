@@ -1,14 +1,16 @@
-# Handoff, 2026-12-31 20:15
+# Handoff, 2026-12-31 23:25
 
 ## Where things stand
 
 **Number Match: Ten Crush** (`net.happywit.numberblast`) - **the current game**, against friends' AI
-- Goal: first to reach **level 2001**. Now playing **level 248** (`nummatch.json`), at 20:15 on 2026-12-31.
-- Battery 85%, 41 C. On the laptop's USB port it lost about 4% an hour before, 4% in 42 minutes now. The user said: keep going until 15%.
-- 150 game coins, 9 hammers, 10 bombs. 180 coins each went to levels 194, 198, 200 and twice to 201 (198 and 201 were lost anyway).
-- Level 224 to 230 took about 90 s each. Level 230 took 18 minutes and many tries, see "Refused matches".
-  Since then: winning tries took 69 to 161 s, about 110 s on average (levels 236 to 248; boards now have 22 to 26 rows). With lost tries
-  and repairs it was about 190 s a level. At 110 to 190 s a level the rest takes 54 to 92 hours.
+- Goal: first to reach **level 2001**. Now playing **level 269** (`nummatch.json`), at 23:24 on 2026-12-31.
+- Battery 89%, 40 C; it went from 91% to 89% in 22 minutes. The user said: keep going until 15%.
+- 10 hammers, 11 bombs. Coins: `nummatch.json` says 150, the game showed 250 at 23:15. No coins were spent since level 201.
+- Pace, lost tries included: levels 243 to 248 about 190 s each. Levels 248 to 250 (27 rows) took hours with repairs and the crash
+  below; the last lost try on 250 alone took 278 s. Levels 251 to 268 took about 48 s each and none was lost, but **their boards are
+  lower** (mostly 12 to 19 rows), so this does not show how much faster the bot itself is. Expect it to slow down again on tall boards.
+- At 48 s a level the rest would take 23 hours, at 190 s 91 hours.
+- The phone hung at 21:03, see "The phone hung".
 
 **X2 Puzzle** (`com.unicostudio.x2number`) - finished
 - **Step 250 reached**, the goal, at 22:33 (checked in the game's own popup). Record tile 512v,
@@ -61,6 +63,25 @@ The user wants each new level with battery, temperature and time. If the game wa
 - `new/` collects pictures of new screens, failed tries and restarts. Look there when it is stuck, and delete them after.
 - Another app in front stops it at once. Three restarts without a win stop it with `UNCLEAR`.
 
+### The phone hung
+
+At 21:03 on 2026-12-31 the phone hung: "not responding" for the game, the system's own screens and others, then system services were
+gone. The bot had stopped at 21:02 with "another app is in front". It was not rebooted; it ran again from 22:54.
+
+- **Not known: what caused it.** Phone up for 10 days, load not recorded before it.
+- **Possible part of it: the bot.** Between 20:22 and 21:02 it asked for 41 video restarts and restarted the game 8 times (8 and 3 in the
+  45 minutes before). A restart only ended adb on the computer, so an old `screenrecord` could go on for up to 170 s next to the
+  new one. When `screenrecord` ended at once, the next one was started without a pause (487 times in 20 s against a pretend dead phone).
+- **Many of these freezes were not real.** Moving stars and slimes alone changed 2805 pixels between two pictures of the same board,
+  and more than 1200 counted as a frozen video. Tiles are compared now (`same()`).
+- Now: the old `screenrecord` on the phone is ended first (its id is in `/data/local/tmp/nummatch.pid`), the time between restarts grows
+  from 10 to 120 s, and two game restarts within 2 minutes get 30 s more between them.
+- `ready()` checks the phone before a restart of the game. If it is slow or something does not respond, the log says `SLOW` and nothing is
+  touched until three good answers came, for 10 minutes at most. It has not happened on the phone yet, only in tests.
+- Load since then: about 7 (8 cores), steady, one `screenrecord`. Check now and then:
+  `adb shell 'uptime; ps -A -o ARGS | grep "[s]creenrecord --"'`. If load climbs and the video freezes in a row, stop the bot.
+- `video froze: restarting it` is also printed when the time between restarts does not allow one yet.
+
 ### Coins
 
 The user allowed game coins on 2026-12-31: "if we have enough coin when no number left, you can use it but use it wisely".
@@ -83,7 +104,11 @@ It worked in real levels (230 twice, 235, 238, 240 to 242). It is also allowed w
 - The bot reads the count from the badge on the hammer (`stock()`), so chests and hammers used by hand are counted. A 3 and a 5 look
   alike there; such a number is skipped. A hammer counts as used when that number goes down.
 - With rings left, a way to win may need luck. Near the end the bot compares the odds and takes a hammer if they are clearly better with
-  one: 65 of 68 made-up endgames won against 49, with 38 hammers instead of 10 (`python nm_lab/ringham.py . 0 24`).
+  one (`python nm_lab/ringham.py . 0 24 9`, the last number is the stock).
+- The fewer are left, the clearer the gain must be: 0.3 more with 10 or more, 0.5 with 5 to 9, 0.7 below. Two in one plan only with 10 or
+  more. In made-up endgames: 32 of 34 won with 7 hammers (stock 9), 25 of 34 without any. The older rule used 38 hammers for 65 of 68.
+  One hard test board that a hammer used to win is lost now. In 18 real levels (250 to 267) one hammer was used.
+- With two or more slimes still wanted no hammer is used.
 
 ### Ice
 
@@ -99,24 +124,44 @@ Each of the two numbers of a match next to it takes one layer away, so a match c
 - The picture can differ from what the game has in memory: two 7s stayed on the board of level 230 and were refused for minutes, and
   after a restart of the game the level was won. `resync()` restarts the game after two refused matches, twice a try at most (`RESYNC`).
 - A wrong join looks the same. `joined at 6 instead of 11` in the log means a wrong height was remembered; it is forgotten after each lost try now.
-- "HUGE: row N does not show" costs about 10 s, some levels have one. The cause is not known yet.
+- "HUGE: row N does not show" came from old pictures: taken before a scroll had begun, or from a video that had frozen. `go()` now finds out
+  from the numbers which rows show, and scrolls again from there. The cases are saved as `new/lost<level>_*`.
+- `LOCKED?` is often a late picture too: 6 of 9 on level 250 were followed by a screenshot that differed from the video.
+- A number that is still selected looks paler, and a pale 8 was read as a 5. It is read right now. The game's own hint (yellow frames, hopping
+  numbers) came after some idle seconds and was taken for a changed board.
 - `DESYNC=1 python nm_lab/finish_test.py slime 8` simulates a game that refuses matches.
+
+### Holes
+
+A cell where a hat stood is blank **without a faint old number**. On level 250 the game refused a match across such a hole, and its hand icon
+(how many matches there are, up to 5) counted 2 where the bot saw 3. In 17 saved pictures with holes no match went across one.
+The level was won right after a restart of the game, as was level 230. So probably a hole blocks matches until the game is restarted.
+**Not proven**: there is no picture of the board after such a restart. The bot now keeps one as `new/after<level>_*.png`: look at it.
+
+- Holes are read as `HOLE` (-8), which blocks. After a restart of the game they count as blanks until the try ends (`HOLES`).
+- If only a match across a hole can still win, `across_hole()` restarts the game at once (`HOLE:` in the log). Not seen in the game yet.
 
 ### Tall boards
 
 12 rows show at once. How `finish()` handles a board depends on its height, which it finds by itself:
 
 - Up to 24 rows: the top and bottom views overlap and are joined by comparing the pictures.
-- 25 or 26 rows: they do not overlap. The rows that are cut off at the edges are read from the bit that shows (`strip()`)
-  and tapped there. `measure()` scrolls halfway once to tell the height.
-- 27 rows or more, or when the bottom is blank: `finish_huge()` pages through the board (`survey()`) and follows the
-  solver's way without looking at everything again. The solver takes up to 30 rows. It needs far fewer scrolls, so it may
-  be worth using for lower boards too (not tried).
-- Boards of up to 24 rows without slimes now go through `finish_huge()` too, from the start of the level, with two quick swipes a scan.
-- With slimes, `finish()` looks only at the half that shows and works out the other half (40% fewer scrolls in simulation).
+- 25 or 26 rows: they do not overlap. The rows that are cut off at the edges are read from the bit that shows (`strip()`, 319 of 324 right,
+  5 unknown, none wrong) and tapped there. `measure()` scrolls halfway once to tell the height.
+- Both now go through the whole-board scan `finish_huge()`, which follows the solver's way without looking at everything again. For 25 and 26
+  rows that won 15 of 16 simulated boards against 3 of 10 before.
+- 27 rows or more: `three()` scans with a quick swipe, half a scroll and a quick swipe. About 25% faster in simulation than the old scan
+  (`survey()`), which is still used when the height is not known. The solver takes up to 30 rows.
+- With slimes, boards of up to 26 rows use `finish()`: it looks only at the half that shows and works out the other half. Taller ones use the whole-board
+  scan, which counts the matches since the slime last moved (a third fewer scrolls in simulation; before, it looked again after every 2).
+- `place()` joins nearly empty views by how far they were scrolled, and checks that the rows both show agree.
+- One failed `measure()` put level 259 into the slow scan, where it was stuck for over two minutes. Now it measures again, and leaves the slow scan
+  if that cannot join either.
 - Restarting the game brings back the same board, so a restart alone does not free a stuck one.
 - Hold the finger still for 0.6 s at the end of a drag. With 0.2 s the board drifts on for 1.7 s.
-- `python nm_lab/tall_test.py 28 3` plays rendered boards of 28 rows through the real reading, scrolling and joining.
+- `python nm_lab/tall_test.py 28 3` plays rendered boards of 28 rows through the real reading, scrolling and joining, with a video that
+  freezes at every 9th look. `HUGE=1 python nm_lab/finish_test.py slime 8` plays slime levels in the whole-board scan.
+- **Keep adb off the PATH for tests.** On 2026-12-31 two tests asked the real phone for its state while it was hanging.
 
 ### Rules of the game
 
@@ -128,6 +173,7 @@ Each of the two numbers of a match next to it takes one layer away, so a match c
 - Lily pads count like grass. **Lotus flower** on a pad: a match next to it opens it, there is a number on a pad below.
 - **Pink slime** (from level 201): sits dizzy, with stars around its head, between two **starfish**. A starfish covers a cell, which
   may be blank or not. Matches go through it if the cell is blank; the bot tries that only when no other match is left.
+  The slime can sit on grass; its number was not read then (level 250), it is now.
 - A lost level starts again from the same board. Boards of up to 27 rows were seen.
 
 ### Learned while playing
@@ -139,7 +185,11 @@ Each of the two numbers of a match next to it takes one layer away, so a match c
 - A scroll sometimes does not register. How far a board scrolls stays the same for the whole level, so `joined()`
   remembers it and refuses other results. The scroll range stays even when the board gets shorter (`empty view` in the log).
 - `finish()` plays tall boards with both halves known. `python nm_lab/finish_test.py slime 16` tests it without a phone.
-- A magic hat can still want a match when the bot counts 0 goals (level 183).
+- While a green hat is not full, the bot aims only at the numbers next to it. With none there it counted 0 goals and stood still (levels 248, 250).
+  Now it goes for the other goals then, and if there are none at all it clears whatever goes (`aim()`), as that brings new numbers next to the hat.
+- Before a restart for a stuck board, the bot tries tiles it cannot read with each number they could go with (`guess()`).
+- Lost tries on 238: the bot trusted a lucky way with two rings instead of using a hammer. On 244 (26 rows): probably the weaker handling of
+  that height then; the pictures were deleted, so this is not sure.
 - The same match was tapped for 100 s on level 184 without going. It is now skipped, and pictures are saved as `new/nogo*`.
 - A new video stream takes a while to start. Until it does, `play()` uses screenshots and never the old picture.
 - The video can freeze on a popup that is already closed. After two tries to close one, the video is restarted.
