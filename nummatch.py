@@ -73,6 +73,25 @@ def crowned(a):
                 out.add(digit(part, k + 1))
     return out
 
+HATS = [(int(x[0]), np.array(list(x[2:].strip()), dtype=int).reshape(12, 9)) for x in open(os.path.join(HERE, 'numhats.txt'))]  # digits on green hats
+
+def hat_wants(a, y, x):
+    """How many numbers next to it a green hat still wants ("3/8": 5), None if it cannot be read. y, x: its middle."""
+    t = a[y + 4:y + 28, x - 18:x + 19].min(2) > 165
+    if t.shape != (24, 37):
+        return None
+    rows = np.nonzero(t[:, 4:-4].sum(1) >= 5)[0]
+    if len(rows) < 6:
+        return None
+    run = np.split(rows, np.nonzero(np.diff(rows) > 1)[0] + 1)[-1]  # the hat bounces: its writing gets lower and higher
+    t = t[run[0]:run[-1] + 1]
+    xs = np.nonzero(t.any(0))[0]
+    if not 6 <= len(run) <= 15 or not 18 <= xs[-1] - xs[0] <= 28:
+        return None
+    t = t[np.linspace(0, len(t) - 1, 12).round().astype(int)].astype(int)
+    got = [min((np.abs(k - part).sum(), d) for d, k in HATS) for part in (t[:, xs[0]:xs[0] + 9], t[:, xs[-1] - 8:xs[-1] + 1])]
+    return got[1][1] - got[0][1] if max(f for f, _ in got) < 32 and 0 <= got[1][1] - got[0][1] <= 8 else None
+
 def slime_goal(a):
     """How many slimes the target box still asks for (3 if the number cannot be read)."""
     from scipy import ndimage as nd
@@ -122,6 +141,7 @@ ROUND = np.hypot(*np.mgrid[-20:21, -20:21])
 ROUND = (ROUND > 17) & (ROUND < 25)  # where the edge of a ring is
 
 LOTUS = -7  # inside read() only
+HAT = planner.HAT  # HAT - n is a green hat that wants n more numbers next to it
 HOLE = -8  # a blank without a faint old number, where a hat stood: the game lets no match go across it. It seems to forget that when
 # it is restarted (levels 230 and 250 were won right after a restart), so HOLES is off after a restart, for the rest of the try.
 # Off since level 328: there the hand icon counted a match across a hole without any restart. Level 250 was probably out of step.
@@ -250,10 +270,11 @@ def read(a, rows=12, whole=False, o=0):
                 while r + 1 < len(out) and never[r + 1] and row[end - 1] == BLANK and plain[r, end - 1]:  # the last row was never full
                     end -= 1
                 out[r] = [HOLE if v == BLANK and plain[r, c] and c < end else v for c, v in enumerate(row)]
-    if green_hats:  # a full one throws new grass on the board: fill them first, while there are many numbers
-        if any(0 < v < 20 for r, c in green_hats for row in out[max(r - 1, 0):r + 2] for v in row[max(c - 1, 0):c + 2]):  # or nothing would be left to aim at
-            out = [[v - 10 if 10 < v < 20 else v for v in row] for row in out]
-        hats = green_hats
+    for r, c in green_hats:  # the solver fills them first: a full one throws new grass on the board
+        near = sum(out[y][x] not in (BLANK, WALL) for y in range(max(r - 1, 0), min(r + 2, len(out))) for x in range(max(c - 1, 0), min(c + 2, COLS))) - 1 if r < len(out) else 0
+        n = hat_wants(a, ys[r, 20], xs[c, 20])
+        if r < len(out):
+            out[r][c] = HAT - max(min(near, 8) if n is None else n, 1)
     for r, c in hats:
         for y in range(max(r - 1, 0), min(r + 2, len(out))):
             for x in range(max(c - 1, 0), min(c + 2, COLS)):
@@ -1488,11 +1509,16 @@ class Player:
             return False  # likely won without
         time.sleep(1.0)  # the last match may still be flying
         for turn in range(2):
-            a = np.asarray(screencap().convert('RGB').resize((540, 1140)), dtype=np.int16)
-            o = grid(a)
-            b = clear_read(a, o) if in_level(a) and o is not None else []
-            if not b or stock(a, 225) is None:
-                print('BOMB: no board, or no number on the bomb', flush=True)
+            for _ in range(3):  # something may still be flying over the board or the badge
+                a = np.asarray(screencap().convert('RGB').resize((540, 1140)), dtype=np.int16)
+                o = grid(a)
+                b = clear_read(a, o) if in_level(a) and o is not None else []
+                if b and stock(a, 225) is not None:
+                    break
+                time.sleep(1.0)
+            else:
+                print('BOMB: level page %s, lines %s, %d rows, badge %s' % (in_level(a), o, len(b), stock(a, 225)), flush=True)
+                Image.fromarray(a.astype(np.uint8)).save(os.path.join(HERE, 'new', 'nobomb%d.png' % self.level))
                 self.bombed[2] += 1
                 return False
             slimes = slime_goal(a)

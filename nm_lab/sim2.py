@@ -1,6 +1,9 @@
-"""Made-up levels like 330 to 341, played on the whole board without hammers.  python sim2.py <kind> <first> <count> <how> [think]
-kind: hat (3 to 5 green hats), slime (6 or 7 pink slimes), lotus (99 goals under flowers and ice).
-how: old = what the bot showed the solver until level 341 (NMSOLVE=nmsolve_old.exe), new = lotus and hats as they are."""
+"""Made-up levels like 330 to 348, played on the whole board without hammers and bombs.
+    python nm_lab/sim2.py <kind> <first> <count> <how> [think] [P_ values of nmsolve.c, in order]
+kind: hat (4 to 6 green hats), ring (the same with 6 rings), slime (6 or 7 without starfish), star (8 slimes with starfish), lotus.
+how: old = hats as walls, no word about starfish (as until level 346; NMSOLVE=<an old solver>), new = as now.
+UNDER=0: the numbers under starfish are hidden, as on the phone. AGE=1: tells the solver how long the slime has been there.
+Knobs go to the worker processes through KNOBS. If a run is cut off by a time limit, it ends with BrokenProcessPool."""
 import os, random, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.join(HERE, '..')]
 from concurrent.futures import ProcessPoolExecutor
@@ -12,6 +15,8 @@ class Level:
     def __init__(self, kind, seed):
         g = self.g = random.Random(seed); self.kind = kind
         self.first = kind
+        if kind == 'ring': kind = 'hat'; ring = 1
+        else: ring = 0
         self.rows = {'hat': g.randint(17, 20), 'slime': g.randint(19, 21), 'star': 20, 'lotus': g.randint(21, 24)}[kind]
         n = self.rows * C; self.stars = kind == 'star'; kind = 'slime' if self.stars else kind
         self.b = [[[digit(g), 0, 0] for _ in range(C)] for _ in range(self.rows)]  # number, layers of ice (or 9: a lotus), kind of goal
@@ -27,6 +32,7 @@ class Level:
             for r, c in some(g.randint(4, 6), [q for q in low if 0 < q[1] < 8 and q[0] < self.rows - 1]):
                 k = sum(self.b[y][x][0] > 0 for y in range(r - 1, r + 2) for x in range(c - 1, c + 2)) - 1
                 self.b[r][c] = [-108 if k > 7 else -100 - max(k, 3), 0, 0]
+        for r, c in some(6 if ring else 0): self.b[r][c][2] = 3  # rings
         for r, c in some({'hat': 20, 'slime': 20, 'lotus': 26}[kind], low): self.b[r][c][1] = g.choice((1, 2, 2, 3))
         for r, c in some({'hat': 0, 'slime': g.choice((0, 25)), 'lotus': 36}[kind], low): self.b[r][c][1:] = [9, 1]
         for r, c in some({'hat': 45, 'slime': 32, 'lotus': 36}[kind], low): self.b[r][c][2] = 1
@@ -39,7 +45,7 @@ class Level:
         if f: self.g.choice(f)[2] = 2
     def code(self, q):
         v, ice, goal = q
-        return -3 if ice == 9 else -10 * ice - v if ice else v + 10 * goal if v > 0 else v
+        return -3 if ice == 9 else -10 * ice - v if ice else 120 + v if goal == 3 else v + 10 * goal if v > 0 else v
     def show(self, true=False):
         s = [[self.code(q) for q in row] for row in self.b]
         for r, row in enumerate(self.b) if self.stars and not true else ():
@@ -63,7 +69,7 @@ class Level:
                             q[0] = 0
                             f = [z for row in b for z in row if z[0] > 0 and not z[1] and not z[2] and not any(z is b[i][j] for i, j in pair)]
                             for z in self.g.sample(f, min(5, len(f))): z[2] = 1
-        for r, c in pair: hit |= b[r][c][2] == 2; b[r][c][:] = [0, 0, 0]
+        for r, c in pair: hit |= b[r][c][2] == 2; b[r][c][:] = [digit(self.g), 0, 3] if b[r][c][2] == 3 else [0, 0, 0]
         self.b = [row for row in b if any(q[0] or q[1] for q in row)]; self.age += 1
         if self.slimes:
             if hit:

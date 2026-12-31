@@ -1,14 +1,15 @@
-# Handoff, 2027-01-01 01:25
+# Handoff, 2027-01-01 03:32
 
 ## Where things stand
 
 **Number Match: Ten Crush** (`net.happywit.numberblast`) - **the current game**, against friends' AI
-- Goal: first to reach **level 2001**. Now playing **level 330** (`nummatch.json`), at 01:25 on 2027-01-01.
-- Battery 80%, 41 C at 01:12; it was 89% at 23:24. The user said: keep going until 15%.
-- 0 hammers, 13 bombs, 50 coins. Both are read from the screen since 01:10, see "Level 323". 180 coins went to level 296 twice, at 00:13 (lost anyway) and 00:15 (won), and to 326 at 01:13 (lost).
+- Goal: first to reach **level 2001**. Now playing **level 350** (`nummatch.json`), at 03:32 on 2027-01-01.
+- Battery 72%, 40 C at 03:29; it was 89% at 23:24. The user said: keep going until 15%.
+- 0 hammers, 9 bombs, 50 coins. Hammers and coins are read from the screen since 01:10, see "Level 323". 180 coins went to level 296 twice, at 00:13 (lost anyway) and 00:15 (won), and to 326 at 01:13 (lost).
 - Pace, lost tries included: levels 243 to 248 about 190 s each. Levels 248 to 250 (27 rows) took hours with repairs and the crash
   below; the last lost try on 250 alone took 278 s. Levels 251 to 268 took about 48 s each and none was lost, but **their boards are
   lower** (mostly 12 to 19 rows), so this does not show how much faster the bot itself is. Expect it to slow down again on tall boards.
+- Level 346 alone took from 02:05 to 03:09, see "Slimes and starfish".
 - Levels 270 to 295 took about 83 s each with no lost try; 296 took 15 minutes, see "Level 296".
 - At 48 s a level the rest would take 23 hours, at 190 s 91 hours.
 - The phone hung at 21:03, see "The phone hung".
@@ -121,10 +122,22 @@ It worked in real levels (230 twice, 235, 238, 240 to 242). It is also allowed w
 ### Bombs
 
 A bomb works like the hammer: icon (410,1990), a number, then the orange button at 605,2014. It clears the numbers in the marked 3x3 cells and
-**counts for a slime in them** (target went from 3 to 2). A second trial cleared only the centre number as far as the picture 3 s later showed.
-Not known: whether grass in the area counts. `bomb()` uses up to 3 a try (`BOMBS`), keeps 3 in stock (`SPARE`), and only when bombs can do
+**counts for the slime and the grass in them** (target
+went from 3 slimes to 2; on level 348 the last grass went and the level was won). One trial seemed to clear only the centre number, in a picture
+taken after 3 s. `bomb()` uses up to 3 a try (`BOMBS`), keeps 3 in stock (`SPARE`), and only when bombs can do
 what is left, with 3 matches or fewer on the board and a win unlikely without. A tool is never tapped when its badge shows a green plus.
 `python nm_lab/bombtest.py <picture with a slime>` tests the steps without a phone.
+
+### Green hats
+
+The solver knows hats as `HAT - n` (n numbers still wanted, read from "3/8" by `hat_wants()` with `numhats.txt`). It looks for the whole way to
+fill them, using only numbers that are known, and only then plans for the rest: a full hat throws about 5 new grass tiles. Until level 348 it saw
+only the numbers next to hats as goals and the hats as walls. In `sim2.py`: hats 25 to 38% won before, 50 to 68% now; hats with rings 7 of 40
+before, 23 of 40 now (17 of 40 with 1 s instead of 0.3 s, so more time does not help there). `python nm_lab/hattest.py 7000 15` plays such levels through `solve()` and `after()`.
+
+Lost tries on 330 to 349 (44 on 20 levels, 31 of them on 346) had two main causes: slimes with starfish (336, 341, 346) and green hats
+(330, 340, 348 and 349). 334 was lost on lotus and ice; counting a lotus as two goals made that worse in simulation, so it was not done.
+More weight on slimes changed nothing (60 boards).
 
 ### Slimes and starfish
 

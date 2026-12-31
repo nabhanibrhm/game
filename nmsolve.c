@@ -1,6 +1,6 @@
 /* Search for Number Match: plays the level to its end in memory thousands of times (a search tree at the top, quick
    lucky play below it) and answers with the best matches found. planner.py talks to it over stdin and stdout:
-   in:  milliseconds, most matches, slimes to come (plus 100 * stars, see Board), seed, rows, number of banned pairs, 4 numbers for each, the cells
+   in:  milliseconds, most matches, slimes to come (plus 100 * stars, see Board, plus 1000 * matches since the slime came), seed, rows, number of banned pairs, 4 numbers for each, the cells
    out: playouts, wins, 1 if nothing was left to luck, number of matches, 4 numbers for each match (row, column, twice)
    Build commands: see the top of planner.py. */
 #include <stdio.h>
@@ -50,7 +50,7 @@ static void new_slime(Board *b) {
     b->goals++;  /* no room: this level cannot be finished */
 }
 
-/* Takes a pair away. With open = 0, what comes to light stays HIDDEN. */
+/* Takes a pair away. With open = 0, what comes to light stays HIDDEN; 2 is the same, but everything else goes on. */
 static void apply(Board *b, Pair p, int open) {
     int cell[2] = {p.a, p.b}, hit = 0;
     for (int k = 0; k < 2; k++) {
@@ -70,15 +70,15 @@ static void apply(Board *b, Pair p, int open) {
                 }
                 else if (*v < -20) *v += 10;
                 else if (*v < -10) { *v = -10 - *v; b->goals--; }
-                else if (*v == ICE) { *v = open ? number() : HIDDEN; b->goals--; }
-                else if (*v == ROCK) { *v = open ? number() : HIDDEN; b->goals--; }
+                else if (*v == ICE) { *v = open == 1 ? number() : HIDDEN; b->goals--; }
+                else if (*v == ROCK) { *v = open == 1 ? number() : HIDDEN; b->goals--; }
                 else if (*v == NONE) { *v = BLANK; b->goals--; }
             }
     }
     for (int k = 0; k < 2; k++) {
         signed char *v = &b->v[cell[k]];
-        if (*v > RING) *v = open ? RING + number() : HIDDEN;
-        else if (*v > 60) *v = open ? *v / 30 * 30 - 30 + number() : HIDDEN;
+        if (*v > RING) *v = open == 1 ? RING + number() : HIDDEN;
+        else if (*v > 60) *v = open == 1 ? *v / 30 * 30 - 30 + number() : HIDDEN;
         else {
             if (*v > 10) b->goals--;
             if (*v > 20 && *v < 30) hit = 1;
@@ -241,8 +241,11 @@ int main(int argc, char **argv) {
         root.goals = count_goals(&root);
         int hats = wanted(&root);
         root.slimes = slime ? slimes % 100 : 0;
-        root.stars = slimes / 100;
+        root.stars = slimes / 100 % 10;
+        root.age = slimes / 1000;  /* matches since the slime came */
         luck |= slime;
+        int hard = hats && !slime;  /* the way to the hats uses only numbers that are known now, so it can be played in one go */
+        if (hard) luck = 0;
         memset(am_sum, 0, sizeof am_sum); memset(am_n, 0, sizeof am_n);
         nodes = 1;
         memset(node, 0, sizeof(Node));
@@ -259,7 +262,7 @@ int main(int argc, char **argv) {
                     static Board t;
                     int at = top, len = 0, depth = 0, fast = hats ? -1 : 0, rest = 0;
                     s = d; t = d;
-                    for (int i = 0; i < s.rows * C; i++) if (s.v[i] == HIDDEN) s.v[i] = number(); else if (s.v[i] == PAD) s.v[i] = 10 + number();
+                    for (int i = 0; i < s.rows * C; i++) if (s.v[i] == HIDDEN) { if (!hard) s.v[i] = number(); } else if (s.v[i] == PAD) s.v[i] = 10 + number();
                     path[depth++] = at;
                     /* down the tree */
                     while (s.goals) {
@@ -281,7 +284,7 @@ int main(int argc, char **argv) {
                         Pair q = node[pick].p;
                         seen[len].a = t.id[q.a]; seen[len].b = t.id[q.b];
                         line[len++] = q;
-                        apply(&s, q, 1);
+                        apply(&s, q, hard ? 2 : 1);
                         apply(&t, q, 0);
                         if (fast < 0 && !wanted(&s)) { fast = len; rest = s.goals; }
                         at = pick;
@@ -304,7 +307,7 @@ int main(int argc, char **argv) {
                                 if (p[k].a == q.a || p[k].b == q.a || p[k].a == q.b || p[k].b == q.b) w[k] = -1e9f;
                             seen[len].a = s.id[q.a]; seen[len].b = s.id[q.b];
                             line[len++] = q;
-                            apply(&s, q, 1);
+                            apply(&s, q, hard ? 2 : 1);
                             if (fast < 0 && !wanted(&s)) { fast = len; rest = s.goals; }
                         }
                     }

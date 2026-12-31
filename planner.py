@@ -10,6 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 COLS = 9
 BLANK, ROCK, NONE, ICE, HIDDEN, FACE, WALL = 0, -1, -2, -3, -4, -5, -6
 # -10 * layers - number: ice with a number that shines through. Each number matched next to it takes a layer away.
+HAT = -100  # HAT - n is a green hat that wants n more numbers next to it. Then it goes, and throws grass on the board
 RING = 120  # plus 1 to 5: a number in a ring, which gets a new number each time it is matched
 BATCH = int(os.environ.get('BATCH', '6'))
 THINK = float(os.environ.get('THINK', '0.15'))  # seconds for one plan
@@ -82,6 +83,10 @@ def after(b, pair):
             b[r][c] = HIDDEN
         elif b[r][c] == NONE:
             b[r][c] = BLANK
+        elif b[r][c] < HAT:
+            b[r][c] += sum(max(abs(y - r), abs(x - c)) < 2 for y, x in pair)
+            if b[r][c] >= HAT:
+                b[r][c] = BLANK
         elif b[r][c] < -10:
             for y, x in pair:
                 if max(abs(y - r), abs(x - c)) < 2 and b[r][c] < -10:
@@ -97,7 +102,7 @@ def goals(b):
 def empties(b, pair):
     """Whether a row may go away with this pair: those below move up then."""
     cells = around(b, pair)
-    goes = {(r, c) for r, c in cells if b[r][c] == NONE} | {(r, c) for r, c in pair if b[r][c] < 60}
+    goes = {(r, c) for r, c in cells if b[r][c] == NONE or HAT - 3 < b[r][c] < HAT} | {(r, c) for r, c in pair if b[r][c] < 60}
     return any(any(b[r]) and all((r, c) in goes or not b[r][c] for c in range(COLS)) for r in {r for r, c in cells})
 
 def plan(b, skip=(), most=BATCH, keep_off=frozenset(), seconds=None):
@@ -126,8 +131,8 @@ def solve(b, seconds):
     if not SOLVER.ok or len(b) > 30:
         return python_solve(b, seconds)
     got = SOLVER.ask(b, seconds, BATCH)
-    LAST[:] = [b, got] if got and not got[1] else []
-    if not got or not got[1]:
+    LAST[:] = [b, got] if got and not got[1] and not got[2] else []
+    if not got or not got[1] and not got[2]:  # got[2]: with green hats it is the way to fill them
         return None
     line = []
     for pair in got[3]:
