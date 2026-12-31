@@ -1,11 +1,13 @@
-# Handoff, 2027-01-01 03:55
+# Handoff, 2027-01-01 04:15
 
 ## Where things stand
 
 **Number Match: Ten Crush** (`net.happywit.numberblast`) - **the current game**, against friends' AI
-- Goal: first to reach **level 2001**. Now playing **level 352** (`nummatch.json`), at 03:53 on 2027-01-01.
-- Battery 71%, 40 C at 03:53; it was 89% at 23:24. The user said: keep going until 15%.
-- 2 hammers, 9 bombs, 50 coins. Hammers and coins are read from the screen since 01:10, see "Level 323". 180 coins went to level 296 twice, at 00:13 (lost anyway) and 00:15 (won), and to 326 at 01:13 (lost).
+- Goal: first to reach **level 2001**. Now on **level 375** (seen in the game; `nummatch.json`). **Stopped at 04:13 on 2027-01-01:
+  the payment sheet opened a fourth time, see "Payment sheet". Do not start the bot before the user has answered.**
+- Battery 70%, 40 C at 04:13; it was 81% at 01:04. The user said: keep going until 15%.
+- 3 hammers, 9 bombs, 230 coins. Hammers and coins are read from the screen since 01:10, see "Level 323". 180 coins went to level 296 twice, at 00:13 (lost anyway) and 00:15 (won), and to 326 at 01:13 (lost).
+- Levels 351 to 374 took about 55 s each with one lost try. Levels just after a multiple of 50 are easy, those before the next one hard.
 - Pace, lost tries included: levels 243 to 248 about 190 s each. Levels 248 to 250 (27 rows) took hours with repairs and the crash
   below; the last lost try on 250 alone took 278 s. Levels 251 to 268 took about 48 s each and none was lost, but **their boards are
   lower** (mostly 12 to 19 rows), so this does not show how much faster the bot itself is. Expect it to slow down again on tall boards.
@@ -48,6 +50,14 @@ Most likely cause: the bot stays away from the price zone for some seconds after
 win, not from the last "Next Level" tap. Changed after that: it counts from the last button and waits 8 s (`OFFER`).
 
 After it the user said: go on, and always close an offer with its X.
+
+It opened a **fourth time on 2027-01-01 at 04:13** (Rp 16.000, "First Purchase Offer"), when level 375 had just opened (score 0, no match
+made). **Nothing was bought.** One Back closed the sheet; Google Play then showed "Rp 6.000 Play discount" with "No thanks" and
+"Continue", which was left alone. The bot stayed off. The guard of 8 s after a level opens (`OFFER`) did not prevent it. The log shows
+only taps at 540,1920 (13:00 to 13:02) and 540,140 (13:03) just before; match taps are not logged. Which tap hit the price is not known.
+A guess: `PRICE` covers the button where it comes to rest, not while the offer slides in. Also, the bot had tapped inside the offer page
+at 00:40 and 01:01 without opening the sheet. Ideas, not built: no taps at all on the board until some seconds after a level opens,
+and logging every tap in that time.
 
 Before that, the user decided on 2026-12-31: the bot may go on, and purchase authentication stays **off**. So "Slide to buy" is the
 only barrier. **If the sheet opens again: one Back, leave the bot off, commit and push, and ask.**
