@@ -394,6 +394,23 @@ def starfish(board, slimes, before=False):
                     kinds[y == r or x == c] += 1
     return slimes + (100 if kinds[0] > max(kinds[1], 1) else 200 if kinds[1] > 1 else 300 if before else 0)
 
+def bombs_needed(board, slimes):
+    """How many bombs would collect all that is left: one for each slime, and for each 3x3 area around a number that covers the
+    other goals. 99 if something is left that a bomb is not known to clear: ice, lotus flowers, stone, hats, boxes."""
+    left = {(r, c) for r, row in enumerate(board) for c, v in enumerate(row) if 10 < v < 20}
+    if any(v in (ROCK, ICE, NONE) or v < -10 or 30 < v < RING for row in board for v in row):
+        return 99
+    at = [(r, c) for r, row in enumerate(board) for c, v in enumerate(row) if 0 < v < 30]
+    near = lambda q: {p for p in left if abs(p[0] - q[0]) < 2 and abs(p[1] - q[1]) < 2}
+    n = slimes
+    for r, c in at:
+        if slimes and 20 < board[r][c] < 30:
+            left -= max((near(q) for q in at if abs(q[0] - r) < 2 and abs(q[1] - c) < 2), key=len)
+    while left:
+        left -= max((near(q) for q in at), key=len)
+        n += 1
+    return n
+
 def togo(board, slimes):
     """Goals left. The board shows one slime at a time, the target box how many are wanted."""
     return goals(board) + (slimes - sum(20 < v < 30 for row in board for v in row) if slimes else 0)
@@ -558,7 +575,11 @@ def stock(a, x=104):
             look = shape(part)
             fit = sorted((np.abs(look - SHAPES[d]).sum(), d) for d in SHAPES)
             if part.shape[1] > 5 and look[7:11, 5:7].any() and fit[1][0] - fit[0][0] < 8:
-                return 35  # a 3 or a 5?
+                left, right, low = look[3:8, :3].mean(), look[3:8, -3:].mean(), look[10:14, :3].mean()  # its open sides tell more
+                if 0.5 <= left <= 0.6 or 0.5 <= right <= 0.6:
+                    return 35  # not clear
+                got.append((sx.start, 3 if left < 0.5 else (6 if low > 0.6 else 5) if right < 0.5 else 8 if low > 0.6 else 9))
+                continue
             got.append((sx.start, 1 if part.shape[1] <= 5 else 0 if not look[7:11, 5:7].any() else fit[0][1]))
     return int(''.join(str(d) for _, d in sorted(got))) if got else None
 
@@ -1050,13 +1071,13 @@ class Player:
                 planner.SLIMES = starfish(whole, slimes, self.starry == self.level)
                 if planner.SLIMES >= 100:
                     self.starry = self.level
+                planner.SLIMES += 1000 * max(0, min(age, 4))
             if self.bomb(whole, down):
                 down = down != self.flipped
                 tried, last, line, moved, age = None, None, [], True, 0
                 continue
             at = next((i for i, (x, _) in enumerate(line) if x == whole), None)
             line = line[at:] if at is not None else (goals(whole) and solve(whole, PONDER if slimes else 0.2)) or []
-            line = self.saving(line, slimes)
             if any(pair in dead for _, pair in line):
                 line = []
             sure = bool(line)
@@ -1072,7 +1093,7 @@ class Player:
                 line = line[:min(hits[:1] + [4 - age]) + 1]
             if not slimes or not hits or hits[0] >= len(line):
                 line = regroup(line, len(top[0]), k, down)
-            line = until_hole(line)
+            line = self.saving(until_hole(line), slimes)
             print('FINISH: %.0fs, %d goals, %d rows, %s' % (time.time() - began, goals(whole), len(whole), '%d matches to go' % len(line) if sure else 'no way found'), flush=True)
             if not line:
                 break
@@ -1310,12 +1331,12 @@ class Player:
                 planner.SLIMES = starfish(whole, slimes, self.starry == self.level)
                 if planner.SLIMES >= 100:
                     self.starry = self.level
+                planner.SLIMES += 1000 * max(0, min(age, 4))
             if self.bomb(whole):
                 last, line = None, []
                 continue
             at = next((i for i, (x, _) in enumerate(line) if x == whole), None)
             line = line[at:] if at is not None else (goals(whole) and solve(whole, PONDER if slimes else 0.3)) or []
-            line = self.saving(line, slimes)
             if any(pair in dead for _, pair in line):
                 line = []
             help = self.hammers > 0 and self.struck < 2 and slimes <= 1
@@ -1354,7 +1375,7 @@ class Player:
             if slimes:  # it hops after 5 matches or when it is hit
                 hit = next((i for i, (x, pair) in enumerate(line) if any(20 < x[r][c] < 30 for r, c in pair)), 9)
                 line = line[:min(hit, 4 - age) + 1]
-            line = until_hole(line)
+            line = self.saving(until_hole(line), slimes)
             print('HUGE: %.0fs, %d goals, %d rows, %d views, %s | %s' % (time.time() - began, self.left, len(whole), len(views),
                   '%d matches to go' % len(line) if sure else 'no way found', ', '.join('%s %.1f' % (k, v) for k, v in sorted(SPENT.items()) if k[:4] in ('look', 'shot', 'tap', 'tap ', 'thin', 'join'))), flush=True)
             if not line:
@@ -1499,10 +1520,8 @@ class Player:
             return False
         most = min(BOMBS - used, (3 if n == 35 else n) - (1 if self.level in HARD else SPARE))
         slimes = slime_goal(a)
-        rest = [(r, c) for r, row in enumerate(whole) for c, v in enumerate(row) if 10 < v < 20 or 30 < v < RING or v in (ICE, ROCK, NONE) or v < -10]
-        spread = rest and (max(r for r, c in rest) - min(r for r, c in rest) > 2 or max(c for r, c in rest) - min(c for r, c in rest) > 2)
-        need = slimes + bool(rest)
-        if most < 1 or not need or spread or need > most + (len(pairs(whole)) > 1):
+        need = bombs_needed(whole, slimes)
+        if most < 1 or not need or need > most + (len(pairs(whole)) > 1):
             return False
         got = planner.SOLVER.ask(whole, 0.5, BATCH)
         if got and got[1] > 0.5 * got[0]:
@@ -1513,7 +1532,8 @@ class Player:
                 a = np.asarray(screencap().convert('RGB').resize((540, 1140)), dtype=np.int16)
                 o = grid(a)
                 b = clear_read(a, o) if in_level(a) and o is not None else []
-                if b and stock(a, 225) is not None:
+                blank = not b and in_level(a) and o is not None and empty_view(a)  # the lower end of a board that got shorter
+                if (b or blank) and stock(a, 225) is not None:
                     break
                 time.sleep(1.0)
             else:
@@ -1530,12 +1550,13 @@ class Player:
             spots = [(worth(r, c), r, c) for r, row in enumerate(b) for c, v in enumerate(row) if 0 < v < 30 and 500 < Y0 + DY * r + 2 * o < 1860]
             if spots and max(spots)[0][0] >= (20 if slimes else 1):
                 break
-            if turn or len(whole) <= 12:
+            if turn or b and len(whole) <= 12 and not o:
                 print('BOMB: no goal in reach', flush=True)
                 self.bombed[2] += 1
                 return self.flipped
-            self.look(down is None or not down, a)  # it is in the other view
-            self.flipped = True
+            low = bool(b) and (down is None or not down)  # it is in the other view: up, if this one is empty
+            self.look(low, a)
+            self.flipped = down is not None and low != down
         _, r, c = max(spots)
         def button():
             q = np.asarray(screencap().convert('RGB').resize((540, 1140)), dtype=np.int16)
@@ -1567,10 +1588,13 @@ class Player:
         return True
 
     def saving(self, line, slimes):
-        """With few slimes left the plan stops while there are still matches: a bomb needs one that is left."""
-        if not 0 < slimes <= BOMBS or self.left > BOMBS + 1:
+        """Near the end the plan stops while there are still matches, to think again: a bomb needs one that is left. Not if it surely wins."""
+        a = self.seen_last
+        if not line or a is None or stock(a, 225) is None or self.bombed[0] == (self.level, self.lost) and self.bombed[1] >= BOMBS:
             return line
-        return line[:next((i for i, (x, _) in enumerate(line) if i and len(pairs(x)) <= 3), None)]
+        if not slimes and not goals(after(*line[-1])) and not any(v > 60 or v in (ICE, ROCK, HIDDEN) for row in line[0][0] for v in row):
+            return line
+        return line[:next((i for i, (x, _) in enumerate(line) if i and len(pairs(x)) <= 3 and bombs_needed(x, slimes) <= BOMBS + 1), None)]
 
     def strike(self, x, y):
         """Hammer, number, confirm. Each step only if the screen shows that the one before worked."""

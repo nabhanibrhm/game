@@ -1,11 +1,11 @@
-# Handoff, 2027-01-01 03:32
+# Handoff, 2027-01-01 03:55
 
 ## Where things stand
 
 **Number Match: Ten Crush** (`net.happywit.numberblast`) - **the current game**, against friends' AI
-- Goal: first to reach **level 2001**. Now playing **level 350** (`nummatch.json`), at 03:32 on 2027-01-01.
-- Battery 72%, 40 C at 03:29; it was 89% at 23:24. The user said: keep going until 15%.
-- 0 hammers, 9 bombs, 50 coins. Hammers and coins are read from the screen since 01:10, see "Level 323". 180 coins went to level 296 twice, at 00:13 (lost anyway) and 00:15 (won), and to 326 at 01:13 (lost).
+- Goal: first to reach **level 2001**. Now playing **level 352** (`nummatch.json`), at 03:53 on 2027-01-01.
+- Battery 71%, 40 C at 03:53; it was 89% at 23:24. The user said: keep going until 15%.
+- 2 hammers, 9 bombs, 50 coins. Hammers and coins are read from the screen since 01:10, see "Level 323". 180 coins went to level 296 twice, at 00:13 (lost anyway) and 00:15 (won), and to 326 at 01:13 (lost).
 - Pace, lost tries included: levels 243 to 248 about 190 s each. Levels 248 to 250 (27 rows) took hours with repairs and the crash
   below; the last lost try on 250 alone took 278 s. Levels 251 to 268 took about 48 s each and none was lost, but **their boards are
   lower** (mostly 12 to 19 rows), so this does not show how much faster the bot itself is. Expect it to slow down again on tall boards.
@@ -128,12 +128,19 @@ taken after 3 s. `bomb()` uses up to 3 a try (`BOMBS`), keeps 3 in stock (`SPARE
 what is left, with 3 matches or fewer on the board and a win unlikely without. A tool is never tapped when its badge shows a green plus.
 `python nm_lab/bombtest.py <picture with a slime>` tests the steps without a phone.
 
+- `bombs_needed()` counts the areas that would collect all that is left (ice, flowers, stone and hats: no bombs). `saving()` stops a plan while
+  there are still matches, so that a bomb can come before the last one is gone.
+- The badge 9 was read as "3 or 5", so no bomb was ever used on 350. 3, 5 and 9 are told apart now by their open sides (`stock()`).
+- An empty view (the lower end of a board that got shorter) made `bomb()` give up. It scrolls up now.
+
 ### Green hats
 
 The solver knows hats as `HAT - n` (n numbers still wanted, read from "3/8" by `hat_wants()` with `numhats.txt`). It looks for the whole way to
 fill them, using only numbers that are known, and only then plans for the rest: a full hat throws about 5 new grass tiles. Until level 348 it saw
 only the numbers next to hats as goals and the hats as walls. In `sim2.py`: hats 25 to 38% won before, 50 to 68% now; hats with rings 7 of 40
-before, 23 of 40 now (17 of 40 with 1 s instead of 0.3 s, so more time does not help there). `python nm_lab/hattest.py 7000 15` plays such levels through `solve()` and `after()`.
+before, 23 of 40 now (17 of 40 with 1 s instead of 0.3 s, so more time does not help there). With many lotus flowers (350) there is often no sure way
+to fill the hats; then `Solver.ask()` asks again with the old view (`hats_first()`): 10 of 40, against 5 of 40 without that. Level 350 was lost 8
+times and won at the first try with all this. `python nm_lab/hattest.py 7000 15` plays such levels through `solve()` and `after()`.
 
 Lost tries on 330 to 349 (44 on 20 levels, 31 of them on 346) had two main causes: slimes with starfish (336, 341, 346) and green hats
 (330, 340, 348 and 349). 334 was lost on lotus and ice; counting a lotus as two goals made that worse in simulation, so it was not done.

@@ -31,6 +31,14 @@ class Solver:
             self.ok = built or os.path.exists(self.exe)
 
     def ask(self, b, seconds, most, skip=()):
+        """run(), and once more with the hats as walls and only the numbers next to them as goals if no sure way to fill them is seen."""
+        got = self.run(b, seconds, most, skip)
+        if got and not got[2] and any(v < HAT for row in b for v in row):
+            got = self.run(hats_first(b), seconds, most, skip) or got
+            return got[0], 0, False, got[3][:most]  # its wins are not wins
+        return got
+
+    def run(self, b, seconds, most, skip=()):
         """(playouts, wins, whether the matches surely finish the level, matches), or None if the program fails."""
         ask = [int(seconds * 1000), most, SLIMES, random.randrange(1, 1 << 30), len(b), len(skip)]
         ask += [x for pair in skip for cell in pair for x in cell] + [v for row in b for v in row]
@@ -50,6 +58,17 @@ class Solver:
                         self.p.kill()
                     self.p = None
         self.ok = False
+
+def hats_first(b):
+    b, hats = [row[:] for row in b], [(r, c) for r, row in enumerate(b) for c, v in enumerate(row) if v < HAT]
+    b = [[v - 10 if 10 < v < 20 else v for v in row] for row in b]
+    for r, c in hats:
+        b[r][c] = WALL
+        for y in range(max(r - 1, 0), min(r + 2, len(b))):
+            for x in range(max(c - 1, 0), min(c + 2, COLS)):
+                if 0 < b[y][x] < 10:
+                    b[y][x] += 10
+    return b if goals(b) else [[v + 10 if 0 < v < 10 else v for v in row] for row in b]
 
 SOLVER = Solver()
 LUCK = [0.0]  # only without the C program: rises with each lost try, so that the next one differs

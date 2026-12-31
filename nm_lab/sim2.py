@@ -1,6 +1,6 @@
 """Made-up levels like 330 to 348, played on the whole board without hammers and bombs.
     python nm_lab/sim2.py <kind> <first> <count> <how> [think] [P_ values of nmsolve.c, in order]
-kind: hat (4 to 6 green hats), ring (the same with 6 rings), slime (6 or 7 without starfish), star (8 slimes with starfish), lotus.
+kind: hat (4 to 6 green hats), ring (the same with 6 rings), flower (with 34 lotus flowers, like level 350), slime (6 or 7 without starfish), star (8 slimes with starfish), lotus.
 how: old = hats as walls, no word about starfish (as until level 346; NMSOLVE=<an old solver>), new = as now.
 UNDER=0: the numbers under starfish are hidden, as on the phone. AGE=1: tells the solver how long the slime has been there.
 Knobs go to the worker processes through KNOBS. If a run is cut off by a time limit, it ends with BrokenProcessPool."""
@@ -17,6 +17,7 @@ class Level:
         self.first = kind
         if kind == 'ring': kind = 'hat'; ring = 1
         else: ring = 0
+        many = kind == 'flower'; kind = 'hat' if many else kind
         self.rows = {'hat': g.randint(17, 20), 'slime': g.randint(19, 21), 'star': 20, 'lotus': g.randint(21, 24)}[kind]
         n = self.rows * C; self.stars = kind == 'star'; kind = 'slime' if self.stars else kind
         self.b = [[[digit(g), 0, 0] for _ in range(C)] for _ in range(self.rows)]  # number, layers of ice (or 9: a lotus), kind of goal
@@ -34,8 +35,8 @@ class Level:
                 self.b[r][c] = [-108 if k > 7 else -100 - max(k, 3), 0, 0]
         for r, c in some(6 if ring else 0): self.b[r][c][2] = 3  # rings
         for r, c in some({'hat': 20, 'slime': 20, 'lotus': 26}[kind], low): self.b[r][c][1] = g.choice((1, 2, 2, 3))
-        for r, c in some({'hat': 0, 'slime': g.choice((0, 25)), 'lotus': 36}[kind], low): self.b[r][c][1:] = [9, 1]
-        for r, c in some({'hat': 45, 'slime': 32, 'lotus': 36}[kind], low): self.b[r][c][2] = 1
+        for r, c in some({'hat': 34 if many else 0, 'slime': g.choice((0, 25)), 'lotus': 36}[kind], low): self.b[r][c][1:] = [9, 1]
+        for r, c in some({'hat': 30 if many else 45, 'slime': 32, 'lotus': 36}[kind], low): self.b[r][c][2] = 1
         for r, c in some(g.choice((8, 14))): self.b[r][c][2] = 1  # crowned
         self.age = 0
         if kind == 'slime': self.slimes = 8 if self.stars else g.randint(6, 7); self.slime()
