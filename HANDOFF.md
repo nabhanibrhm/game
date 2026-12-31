@@ -1,14 +1,15 @@
-# Handoff, 2026-12-31 23:25
+# Handoff, 2027-01-01 00:25
 
 ## Where things stand
 
 **Number Match: Ten Crush** (`net.happywit.numberblast`) - **the current game**, against friends' AI
-- Goal: first to reach **level 2001**. Now playing **level 269** (`nummatch.json`), at 23:24 on 2026-12-31.
-- Battery 89%, 40 C; it went from 91% to 89% in 22 minutes. The user said: keep going until 15%.
-- 10 hammers, 11 bombs. Coins: `nummatch.json` says 150, the game showed 250 at 23:15. No coins were spent since level 201.
+- Goal: first to reach **level 2001**. Now playing **level 299** (`nummatch.json`), at 00:25 on 2027-01-01.
+- Battery 85%, 40 C at 00:20; it was 89% at 23:24. The user said: keep going until 15%.
+- 5 hammers, 12 bombs, 50 coins (the game showed 50 at 00:21). 180 coins went to level 296 twice, at 00:13 (lost anyway) and 00:15 (won).
 - Pace, lost tries included: levels 243 to 248 about 190 s each. Levels 248 to 250 (27 rows) took hours with repairs and the crash
   below; the last lost try on 250 alone took 278 s. Levels 251 to 268 took about 48 s each and none was lost, but **their boards are
   lower** (mostly 12 to 19 rows), so this does not show how much faster the bot itself is. Expect it to slow down again on tall boards.
+- Levels 270 to 295 took about 83 s each with no lost try; 296 took 15 minutes, see "Level 296".
 - At 48 s a level the rest would take 23 hours, at 190 s 91 hours.
 - The phone hung at 21:03, see "The phone hung".
 
@@ -86,7 +87,7 @@ gone. The bot had stopped at 21:02 with "another app is in front". It was not re
 
 The user allowed game coins on 2026-12-31: "if we have enough coin when no number left, you can use it but use it wisely".
 When no pair is left, "Continue?" sells more numbers for 180 coins. `play()` pays only if the button shows exactly 180
-(`numrevive_180.png`), once a try, with 2 goals or fewer left in a try longer than 90 s, or 5 or fewer after two failed
+(`numrevive_180.png`), once a try, with 2 goals or fewer left in a try longer than 90 s or 70 matches, or 5 or fewer after two failed
 tries (a restart of the bot forgets those). Report each use. Never tap "FREE" (a video ad), "Try Free" (a subscription)
 or the Rp offers on the same popup.
 
@@ -114,7 +115,7 @@ It worked in real levels (230 twice, 235, 238, 240 to 242). It is also allowed w
 
 The number shines through the ice, and comes out as it looks. Clear ice (teal edge) has one layer, frosted ice (white edge) two.
 Each of the two numbers of a match next to it takes one layer away, so a match can take both. In the code ice is `-10 * layers - color`;
-`-3` is ice that could not be read (a snow cap, not seen melting yet). Checked with 11 recorded pairs of scans. In simulation it takes
+`-3` is ice that could not be read. Checked with 11 recorded pairs of scans. In simulation it takes
 4.5 looks a level instead of 23. Asking the solver for 12 matches a look instead of 6 did not help (154 simulated boards).
 
 ### Refused matches
@@ -172,9 +173,27 @@ The level was won right after a restart of the game, as was level 230. So probab
 - **Magic hat** ("6/8"): fills as the cells around it are cleared. **Ring**: never used up, each match gives it a new number.
 - Lily pads count like grass. **Lotus flower** on a pad: a match next to it opens it, there is a number on a pad below.
 - **Pink slime** (from level 201): sits dizzy, with stars around its head, between two **starfish**. A starfish covers a cell, which
-  may be blank or not. Matches go through it if the cell is blank; the bot tries that only when no other match is left.
+  may be blank or not. Matches go through it if the cell is blank; the bot tries that only when no other match is left on the
+  whole board, and never through one with ice or grass showing around it. Before 2027-01-01 it tried them as soon as the view that
+  showed had no match, was refused, and restarted the game for it (level 296, twice).
+- **Snow-capped ice** has three layers: snow, frost, clear. The number under the snow is read by its color (`SNOW`, from 64 tiles).
   The slime can sit on grass; its number was not read then (level 250), it is now.
 - A lost level starts again from the same board. Boards of up to 27 rows were seen.
+
+### Level 296 (2027-01-01)
+
+Lost 8 times before it was won at 00:15. No new tile: a hard board (20 rows, 6 pink slimes, much snow-capped ice), made worse by errors:
+
+- The number under a snow cap was not read, so the solver did not know it.
+- Hammers were never considered in `finish()`, the mode for slimes. Now it hands over to `finish_huge()` when one slime and 5 goals
+  or fewer are left and no way to win is seen. A hammer is never aimed at a slime (what it does to one is not known).
+- After a paid revival no hammer was allowed for 8 s (`OFFER`), and the bot played its last matches in that time. The board had a way
+  to win: 180 coins lost. Now it waits, and it uses the solver on a low board when only one slime is left.
+- `nummatch.json` said 150 coins where the game showed 410, so two tries that ended 2 goals short were not revived.
+  To correct the coins, write the number into `coins.txt` next to `nummatch.py`: the bot takes it over at its next start.
+
+Boards with many lotus flowers or much ice are slow (294: 186 s, 298: 231 s): a match that uncovers a number ends the planning, so there is
+often one match per look of 3.5 s. Planning on past it won 46 to 49 of 60 simulated levels instead of 54, with no fewer looks: not done.
 
 ### Learned while playing
 

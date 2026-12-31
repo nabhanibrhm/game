@@ -119,13 +119,24 @@ HOLE = -8  # a blank without a faint old number, where a hat stood: the game let
 # it is restarted (levels 230 and 250 were won right after a restart), so HOLES is off after a restart, for the rest of the try.
 HOLES = [True]
 CLEAR = {1: (-42, -2), 2: (40, 33), 3: (-6, -39), 4: (-42, -39), 5: (39, -4)}  # the tint of a number under ice: red and green less blue
+SNOW = {1: (-108, -22), 2: (-46, -1), 3: (-76, -50), 4: (-111, -43), 5: (-45, -23)}  # under a snow cap, measured in the middle
 FROST = {1: (-88, -27), 2: (-12, 1), 3: (-51, -48), 4: (-95, -49), 5: (-7, -28)}
 
+STARS = [False, False]  # may matches go through starfish on a board that scrolls; did the last read() open some
+
 def under(a, y, x):
-    """Ice as -10 * layers - number, from the tile around y, x: clear ice has one layer, frosted ice two. None if it is
-    no ice or its number cannot be told (a snow cap)."""
+    """Ice as -10 * layers - number, from the tile around y, x: clear ice has one layer, frosted ice two, ice with a snow cap
+    three. None if it is no ice or its number cannot be told."""
     big, q = a[max(y - 28, 0):y + 29, x - 28:x + 29], a[y - 20:y + 21, x - 20:x + 21].reshape(-1, 3)
     white = int(((big[..., 0] > 150) & (big[..., 1] > 190) & (big[..., 2] > 220)).sum())
+    if len(q) == 1681 and 700 < white < 900:
+        q = a[y - 7:y + 14, x - 12:x + 13].reshape(-1, 3)
+        q = q[q.min(1) < 150]
+        if len(q) < 400:
+            return None
+        red, green = (float(np.sort(q[:, k] - q[:, 2])[-60:].mean()) for k in (0, 1))
+        far, k = min((((red - u) ** 2 + (green - v) ** 2) ** 0.5, k) for k, (u, v) in SNOW.items())
+        return -30 - k if far < 10 else None
     if len(q) < 1681 or not 40 < white < 600 or np.median(q[:, 2]) < np.median(q[:, 0]) + 25:
         return None
     red, green = (float(np.sort(q[:, k] - q[:, 2])[-150:].mean()) for k in (0, 1))
@@ -238,8 +249,13 @@ def read(a, rows=12, whole=False, o=0):
             for x in range(max(c - 1, 0), min(c + 2, COLS)):
                 if 0 < out[y][x] < 10:
                     out[y][x] += 10
-    if (star > 1000).any() and not pairs(out):  # nothing else left: matches go through a starfish if the cell below is blank
-        out = [[BLANK if v == HIDDEN and star[r, c] > 1000 else v for c, v in enumerate(row)] for r, row in enumerate(out)]
+    STARS[1] = False
+    if (star > 1000).any() and (STARS[0] or out and not any(out[-1])) and not pairs(out):  # nothing else left, also not
+        # further down: matches go through a starfish if the cell below is blank
+        rim = cells[:, :, [0, 1, 39, 40]][:, :, :, [0, 1, 39, 40]].reshape(rows, COLS, -1, 3)
+        bare = (((rim[..., 1] < 60) & (rim[..., 2] < 130)).mean(2) > 0.6) & (green < 40)  # no ice and no grass shows around it
+        out = [[BLANK if v == HIDDEN and star[r, c] > 1000 and bare[r, c] else v for c, v in enumerate(row)] for r, row in enumerate(out)]
+        STARS[1] = bool(pairs(out))
     if not whole and (sum(v == NONE for row in out for v in row) * 2 > len(out) * COLS or not any(v > 0 for row in out for v in row)):
         return []  # an offer or another picture, not a board
     return out
@@ -311,6 +327,7 @@ def clear_read(a, o):
     """Reads the board, and unclear cells again without the pale tint of a tapped tile."""
     rows = 12 if o < 25 else 11
     b = read(a, o=o, rows=rows)
+    opened = STARS[1]
     pale = {(int(round((y - 2 * o - Y0) / DY)), int(round((x - X0) / DX))) for x, y in selected(a)}  # a pale 8 looks like a 5
     if pale or any(v in (ROCK, NONE) for row in b for v in row):
         bare = np.clip((a - np.array((72, 60, 72))) / 0.6, 0, 255).astype(np.int16)
@@ -322,6 +339,7 @@ def clear_read(a, o):
         for r, c in pale:
             if r < len(b) and 0 < b[r][c] < 20 and 0 < again[r][c] < 20:
                 b[r][c] = again[r][c] % 10 + b[r][c] // 10 * 10
+    STARS[1] = opened
     return b
 
 def aim(board):
@@ -528,6 +546,11 @@ class Player:
         self.unsure = 0  # times in a row that the board changed before a hammer
         self.nohelp = None  # the last board on which a hammer would not help
         self.coins = json.load(open(STATE)).get('coins', 0) if os.path.exists(STATE) else 0  # at least this many: wins are not added
+        if os.path.exists(os.path.join(HERE, 'coins.txt')):  # the number the game shows, put there by hand
+            with open(os.path.join(HERE, 'coins.txt')) as f:
+                self.coins = int(f.read())
+            os.remove(os.path.join(HERE, 'coins.txt'))
+            print('coins: %d' % self.coins, flush=True)
         self.hammers, self.struck = json.load(open(STATE)).get('hammers', 0) if os.path.exists(STATE) else 0, 0  # free hammers left, used in this try
         self.left, self.lost, self.paid = 99, 0, False  # goals left when last seen, failed tries of this level, coins spent in this try
         self.huge = False  # the board needs more than two views: finish_huge()
@@ -933,6 +956,8 @@ class Player:
             if any(pair in dead for _, pair in line):
                 line = []
             sure = bool(line)
+            if not line and slimes == 1 and self.left <= 5 and self.hammers > 0 and self.struck < 2:  # nearly won: a hammer may help
+                return done + self.finish_huge()
             if not line:  # no way to win seen: the best there is
                 board = whole
                 for pair in plan(whole, dead, 5 - age if slimes else BATCH)[0]:
@@ -1311,7 +1336,7 @@ class Player:
                 return 2
             got = planner.SOLVER.ask(x, seconds, BATCH) if pairs(x) else None
             return got[1] / max(got[0], 1) if got else 0
-        cells = [(r, c) for r, row in enumerate(b) for c, v in enumerate(row) if 0 < v < 30]  # not known yet: whether it hits a slime
+        cells = [(r, c) for r, row in enumerate(b) for c, v in enumerate(row) if 0 < v < 20]  # not a slime: what a hammer does to it is not known
         cells.sort(key=lambda q: b[q[0]][q[1]] < 10)  # goals first
         best = max(((rate(without(b, q), 0.04), *q) for q in cells), default=(0,))
         need = luck + (0.3 if self.hammers >= 10 else 0.5 if self.hammers >= 5 else 0.7)  # few left: only where they help most
@@ -1561,7 +1586,7 @@ class Player:
                         alive, offset = time.time(), -1
                         continue
                 if now - alive > 1.2 and now - closed > 1.5 and revivable(a) and not self.paid:
-                    pay = self.coins >= 180 and 0 < self.left <= (5 if self.lost >= 2 else 2 if now - begun > 90 else 0)  # a short try is cheaper to play again
+                    pay = self.coins >= 180 and 0 < self.left <= (5 if self.lost >= 2 else 2 if now - begun > 90 or moves > 70 else 0)  # a short try is cheaper to play again; a restart sets the clock back
                     print('no pairs left, %d goals, %d failed tries: %s' % (self.left, self.lost, 'COINS: paying 180' if pay else 'not paying'), flush=True)
                     self.paid = True  # once a try, also when the tap did nothing
                     if pay:
@@ -1649,7 +1674,7 @@ class Player:
                         if [b[r][c] for r, c in pair] == was:
                             fails[pair] = fails.get(pair, 0) + 1
                             if fails[pair] >= 2:
-                                fails[pair], banned[pair] = 0, now + 8
+                                fails[pair], banned[pair] = 0, now + (60 if STARS[1] else 8)
                                 locked += 1
                                 if locked % 10 == 1:
                                     im.save(os.path.join(HERE, 'new', 'locked%d.png' % self.level))
@@ -1657,7 +1682,8 @@ class Player:
                                 if self.fresh((None, None, a))[0] is not None or self.ready():  # late, not refused
                                     alive = time.time()
                                     break
-                                stale = stale or self.resync()
+                                if not STARS[1]:  # else there is a number below the starfish
+                                    stale = stale or self.resync()
                 if stale:
                     self.restarted, opened, begun = False, time.time(), time.time()
                     offset, past, pending, known, alive = -1, [], {}, {}, time.time()
@@ -1675,12 +1701,12 @@ class Player:
                         self.restarted, opened, begun = False, time.time(), time.time()
                     offset, past, pending, known, alive = -1, [], {}, {}, time.time()
                     continue
-                if not slimes and goals(see) and not scrolls and now - opened > OFFER:
+                if (not slimes or slimes == 1 and goals(see) <= 5) and goals(see) and not scrolls and now - opened > OFFER:
                     at = next((k for k, (x, _) in enumerate(line) if x == see), None)
                     line = line[at:] if at is not None else solve(see, 0.3 if any(v > 60 for row in see for v in row) else 0.15) or []
-                    if line and not any(p in banned and banned[p] > now for _, p in line[:BATCH]):
+                    if line and not any(p in banned and banned[p] > now for _, p in line[:2 if slimes else BATCH]):
                         gone = False
-                        for x, pair in line[:BATCH]:
+                        for x, pair in line[:2 if slimes else BATCH]:  # a slime leaves after 5 matches
                             if todo and max(r for r, c in pair) >= 9:
                                 break
                             todo.append(pair)
@@ -1688,8 +1714,12 @@ class Player:
                                 gone = True  # a row empties
                                 break
                 near = not todo and not scrolls and slimes <= 1 and not hold and 0 < goals(see) <= 5 and self.hammers > 0 and self.struck < 2 \
-                    and now - opened > OFFER and see != self.nohelp
+                    and see != self.nohelp
                 if near and 0 < len(pairs(see)) <= 3:  # no way to win and hardly a match left: a free hammer
+                    if now - opened <= OFFER:  # just revived or started again: wait, and do not play the last matches
+                        alive = now
+                        time.sleep(0.2)
+                        continue
                     if any(now - t < 0.8 for t, _ in pending.values()):
                         continue  # not before the board stands still
                     if self.hammer(see, [(0, o, b, a)], 0) is False:
@@ -1716,6 +1746,8 @@ class Player:
                     continue
                 if scrolls and not hold and not todo and looks == 4 and not any(now - t < 0.8 for t, _ in pending.values()):
                     looks = 0 if self.across(slimes) else 5
+                    if looks and not STARS[0]:  # nothing left on the whole board: try the starfish
+                        STARS[0], looks = True, 0
                     time.sleep(0.5)
                     offset, past, pending, known, alive = -1, [], {}, {}, time.time()
                     continue
@@ -1740,6 +1772,7 @@ class Player:
                     for pair in todo:
                         pending[pair] = t, [b[r][c] for r, c in pair]
                     moves, past, popups, hints, looks = moves + len(todo), [], 0, 0, 0
+                    STARS[0] = False
                     if won and moves > 4:
                         won = False
                         json.dump({'level': self.level, 'hammers': self.hammers, 'coins': self.coins}, open(STATE, 'w'))
