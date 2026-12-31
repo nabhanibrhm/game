@@ -107,6 +107,12 @@ def grid(a):
     best = int(np.argmax(fit))
     return best if fit[best] > fit[0] + 0.25 and 3 < best < 55 else 0
 
+def in_level(a):
+    """Whether the bright pause button is there. Behind a popup it is dark, and the main page has none: a purchase offer on
+    the main page was read as a board, and tapped (levels 313 and 323)."""
+    q = a[50:81, 20:51].reshape(-1, 3)
+    return ((q[:, 0] > 225) & (q[:, 1] > 160) & (q[:, 1] < 215) & (q[:, 2] < 140)).mean() > 0.4
+
 def empty_view(a):
     """Whether the board is in view, not behind a popup, without a single number."""
     return (np.abs(a[250:946:3, 18:522:3] - DARK).sum(2) < 40).mean() > 0.85
@@ -145,6 +151,8 @@ def under(a, y, x):
 
 def read(a, rows=12, whole=False, o=0):
     """The board from a half-size picture (int16 array): rows of cells, ending at the first line that is no cell."""
+    if not whole and not in_level(a):
+        return []
     ys = np.array([min(int((Y0 + DY * r) / 2) + o, 1119) for r in range(rows)])[:, None] + np.arange(-20, 21)
     xs = np.array([int((X0 + DX * c) / 2) for c in range(COLS)])[:, None] + np.arange(-20, 21)
     cells = a[ys[:, None, :, None], xs[None, :, None, :]]  # row, column, y, x, rgb
@@ -507,9 +515,30 @@ def stock(a, x=104):
             look = shape(part)
             fit = sorted((np.abs(look - SHAPES[d]).sum(), d) for d in SHAPES)
             if part.shape[1] > 5 and look[7:11, 5:7].any() and fit[1][0] - fit[0][0] < 8:
-                return None  # a 3 or a 5?
+                return 35  # a 3 or a 5?
             got.append((sx.start, 1 if part.shape[1] <= 5 else 0 if not look[7:11, 5:7].any() else fit[0][1]))
     return int(''.join(str(d) for _, d in sorted(got))) if got else None
+
+def coins_shown(a):
+    """The coins at the top right of a level, None if they cannot be read for sure."""
+    from scipy import ndimage as nd
+    if not in_level(a):
+        return None
+    lab, n = nd.label(a[55:82, 448:528].min(2) > 190)
+    got = []
+    for m, (sy, sx) in enumerate(nd.find_objects(lab)):
+        part = lab[sy, sx] == m + 1
+        if 15 <= part.shape[0] <= 20 and 4 <= part.shape[1] <= 16:
+            look = shape(part)
+            fit = sorted((np.abs(look - SHAPES[d]).sum(), d) for d in SHAPES)
+            zero = part.shape[1] > 9 and not look[7:11, 5:7].any() and fit[0][1] != 4  # both are empty in the middle
+            if not zero and fit[0][0] > 60:
+                return None
+            got.append((sx.start, 0 if zero else fit[0][1]))
+        elif part.sum() > 20:
+            return None  # a digit that does not look like one
+    got = ''.join(str(d) for _, d in sorted(got))
+    return int(got) if len(got) > 1 and got[-1] == '0' and got[0] != '0' else None  # always tens
 
 def selected(a):
     """Screen positions of the numbers that are selected (a lighter tile)."""
@@ -536,6 +565,7 @@ class Player:
         self.seen = None  # the last picture from look(), until the next tap
         self.ended = None, None  # the board before the matches that should have won the level, and the first of them
         self.refused, self.synced, self.restarted = 0, 0, False  # refused matches and restarts for them in this try; a restart just now
+        self.purse = []  # the last readings of the coins
         self.shoot = False  # keep a picture of the next board: what a restart changed
         self.unmeasured = 0  # times that measure() found nothing
         self.reopened = 0.0  # when the game was restarted last
@@ -681,6 +711,13 @@ class Player:
                     continue
                 self.seen, self.seen_last = (a, time.time()), a
                 n = stock(a)
+                if n == 35:  # a 3 or a 5: the one it was, else the smaller one
+                    n = self.hammers if self.hammers in (3, 5) else 3 if self.hammers < 5 else 5
+                k = coins_shown(a)
+                self.purse = (self.purse + [k])[-3:]
+                if k is not None and k != self.coins and self.purse == [k] * 3:
+                    print('  %d coins, not %d' % (k, self.coins), flush=True)
+                    self.coins = k
                 self.counted = (self.counted + [n])[-3:]
                 if n is not None and n != self.hammers and self.counted == [n] * 3:  # used by hand, or won in a chest
                     print('  %d hammers, not %d' % (n, self.hammers), flush=True)
@@ -1391,7 +1428,7 @@ class Player:
         time.sleep(1.2)
         shot = np.asarray(screencap().resize((540, 1140)).convert('RGB'), dtype=np.int16)
         left, had = stock(shot), self.hammers
-        self.hammers = had - 1 if left is None else left  # no number: the win page or a popup is there already
+        self.hammers = had - 1 if left in (None, 35) else left  # no number: the win page or a popup is there already
         json.dump({'level': self.level, 'hammers': self.hammers, 'coins': self.coins}, open(STATE, 'w'))
         self.behind(shot)
         return self.hammers < had
@@ -1713,6 +1750,13 @@ class Player:
                             if empties(x, pair):
                                 gone = True  # a row empties
                                 break
+                luck = 0.0
+                if todo and not scrolls and slimes <= 1 and not hold and not pending and 0 < goals(see) <= 5 and 0 < len(pairs(see)) <= 3 \
+                        and self.hammers > 0 and self.struck < 2 and see != self.nohelp and any(v > 60 for row in see for v in row):
+                    got = planner.SOLVER.ask(see, 0.2, BATCH)  # a ring gets any number: the way to win may need luck
+                    luck = got[1] / max(got[0], 1) if got else 1.0
+                    if luck < 0.6:
+                        todo = []
                 near = not todo and not scrolls and slimes <= 1 and not hold and 0 < goals(see) <= 5 and self.hammers > 0 and self.struck < 2 \
                     and see != self.nohelp
                 if near and 0 < len(pairs(see)) <= 3:  # no way to win and hardly a match left: a free hammer
@@ -1722,7 +1766,7 @@ class Player:
                         continue
                     if any(now - t < 0.8 for t, _ in pending.values()):
                         continue  # not before the board stands still
-                    if self.hammer(see, [(0, o, b, a)], 0) is False:
+                    if self.hammer(see, [(0, o, b, a)], 0, luck) is False:
                         self.nohelp = see
                     offset, past, pending, known, alive = -1, [], {}, {}, time.time()
                     continue

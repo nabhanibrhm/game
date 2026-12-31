@@ -1,11 +1,11 @@
-# Handoff, 2027-01-01 00:25
+# Handoff, 2027-01-01 01:14
 
 ## Where things stand
 
 **Number Match: Ten Crush** (`net.happywit.numberblast`) - **the current game**, against friends' AI
-- Goal: first to reach **level 2001**. Now playing **level 299** (`nummatch.json`), at 00:25 on 2027-01-01.
-- Battery 85%, 40 C at 00:20; it was 89% at 23:24. The user said: keep going until 15%.
-- 5 hammers, 12 bombs, 50 coins (the game showed 50 at 00:21). 180 coins went to level 296 twice, at 00:13 (lost anyway) and 00:15 (won).
+- Goal: first to reach **level 2001**. Now playing **level 326** (`nummatch.json`), at 01:14 on 2027-01-01.
+- Battery 80%, 41 C at 01:12; it was 89% at 23:24. The user said: keep going until 15%.
+- 2 hammers, 13 bombs, 230 coins. Both are read from the screen since 01:10, see "Level 323". 180 coins went to level 296 twice, at 00:13 (lost anyway) and 00:15 (won).
 - Pace, lost tries included: levels 243 to 248 about 190 s each. Levels 248 to 250 (27 rows) took hours with repairs and the crash
   below; the last lost try on 250 alone took 278 s. Levels 251 to 268 took about 48 s each and none was lost, but **their boards are
   lower** (mostly 12 to 19 rows), so this does not show how much faster the bot itself is. Expect it to slow down again on tall boards.
@@ -194,6 +194,22 @@ Lost 8 times before it was won at 00:15. No new tile: a hard board (20 rows, 6 p
 
 Boards with many lotus flowers or much ice are slow (294: 186 s, 298: 231 s): a match that uncovers a number ends the planning, so there is
 often one match per look of 3.5 s. Planning on past it won 46 to 49 of 60 simulated levels instead of 54, with no fewer looks: not done.
+
+### Level 323 and offers read as a board (2027-01-01)
+
+- **After a restart of the game the bot took the "First purchase offer" page for a board and tapped inside it** (levels 313 and 323, on
+  the rabbit; the price button was not hit, nothing was bought). Now nothing is a board without the bright pause button at the top left
+  (`in_level()`): true for every kept picture of a level, false for all kept offers and popups.
+- Level 323 was lost 4 times and won at 01:07. No new tile: rings that give any number, so luck decides at the end. No hammer was right: none
+  would have reached the 0.7 that is asked with few left. The rule stays: the three used on 310, 313 and 315 all won their level.
+- The hidden restarts on 313, 318 and 323 came from the hole rule (`HOLE:` in the log). After a restart matches do go across holes: one
+  went on 323, and the hand icon counted one on 318. That holes block before a restart rests on level 250 only.
+  Restarts set the clock back, so the seconds in `LEVEL` and `FAILED` lines are too low then.
+- "1 goals" beside a target of 20 is no misreading: with a green hat only the numbers next to it count, because it is filled first.
+- Hammers and coins drifted because a 3 and a 5 on the badge look alike (then the smaller one is taken now) and coins were never read.
+  Now `look()` reads both and takes a number over after three equal readings.
+- `play()` also thinks about a hammer when the only way to win needs luck with rings (level 318: a hammer would have won it by the
+  simulation). With fewer than 5 hammers it asks for a gain of 0.7, so it will be rare.
 
 ### Learned while playing
 
