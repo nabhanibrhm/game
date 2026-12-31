@@ -14,6 +14,7 @@ HAT = -100  # HAT - n is a green hat that wants n more numbers next to it. Then 
 RING = 120  # plus 1 to 5: a number in a ring, which gets a new number each time it is matched
 BATCH = int(os.environ.get('BATCH', '6'))
 THINK = float(os.environ.get('THINK', '0.15'))  # seconds for one plan
+COLD = [False]  # a blue slime is wanted: the ice around it is no goal then
 SLIMES = 3  # slimes taken to be still to come: the board shows only one at a time
 KNOBS = []  # for tuning, see the P_ values in nmsolve.c
 
@@ -116,7 +117,7 @@ def after(b, pair):
     return [row for r, row in enumerate(b) if r not in gone] + [[BLANK] * COLS for _ in gone]
 
 def goals(b):
-    return sum(10 < v < RING or v in (ROCK, ICE, NONE) or v < -10 for row in b for v in row)
+    return sum(10 < v < RING or v in (ROCK, ICE, NONE) or v < (HAT if COLD[0] else -10) for row in b for v in row)
 
 def empties(b, pair):
     """Whether a row may go away with this pair: those below move up then."""

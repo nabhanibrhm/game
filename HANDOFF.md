@@ -158,6 +158,28 @@ Lost tries on 330 to 349 (44 on 20 levels, 31 of them on 346) had two main cause
 (330, 340, 348 and 349). 334 was lost on lotus and ice; counting a lotus as two goals made that worse in simulation, so it was not done.
 More weight on slimes changed nothing (60 boards).
 
+### Blue slime (from level 401)
+
+- A pale blue block, stars above it, its number shining through. It hops like the pink one (after 5 matches is assumed, not confirmed) and is taken by matching its number.
+  When it lands, the numbers beside it or diagonal to it (both kinds were seen) freeze: one layer of ice. That ice **stays when the slime goes**
+  and breaks from a match next to it. It is no goal (`planner.COLD`).
+- Until 05:57 on 2027-01-01 the bot did not know it: 401 was lost three times and 405 at least three times, both were won by luck. `frosty()` reads it now (every standing
+  one in the pictures of 401 and 405), `slime_goal()` counts it in the target box. Not yet seen in a real level with the new code.
+- On a board without scrolling, `play()` now thinks 1 s for slimes and counts the matches until the hop.
+- A solver that also models the new ice needed 29 matches instead of 31 in `nm_lab/coldsim.py` and won no more levels: not installed.
+- `python nm_lab/playtest.py <picture> 11` shows what `play()` would tap first on a picture.
+
+### Levels 395 and 398
+
+- **A selected number on grass** was read as unknown by `play()`, which used plain `read()` while there were pairs. Now it uses `clear_read()` when a cell is unknown, and
+  `tap()` reckons with a selected number there too.
+- **"measured: bottom view starts at row 4 (0 + 4)" is no error**: a board that scrolls 17 rows or more shows a gap after one half scroll. How far it scrolls stays the
+  same when rows go, so 22 rows can need 4 views. The slow scan now notes how far the board scrolls, and the next look uses `three()` or the two quick views.
+  `nm_lab/tall_cut.py 30`: about 115 s, all won; before 187 to 337 s, not won. In the slow scan with 22 rows: 37 s instead of 60 s.
+- "stuck board" also came after 400 s on a level, even while it went on well. The time counts from the last goal now.
+- **"0 goals" while the level is not won** (398): a crowned 2 was still wanted and no plain 2 was left, only a ring showed one. `crowns()` makes such a ring the goal, or
+  matches rings until one shows it (`RING:` in the log). Not confirmed yet that a number in a ring counts for the target.
+
 ### Slimes and starfish
 
 - The four starfish sit either diagonal to the slime or above, below and beside it, about half and half. The second kind can hardly ever be hit
