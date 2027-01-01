@@ -9,7 +9,6 @@
 - Battery 43%, 43 C at 18:34. **The laptop's USB port does not charge the phone while the game is open**: 44% at 15:27 and still 44% at 18:14,
   with the bot off. It needs a wall charger.
 - Levels 546 to 550 took 10 minutes (18:15 to 18:25) with one lost try (549, 4 goals left, no match left).
-- **Look at level 550 first**: after 449 s on the 21 rows the goals went up and down (29, 33, 29, 27, 26, 28). The cause was not looked into.
 - 3 hammers, 3 bombs, 930 coins. Paying coins is off (`PAY`).
 - Levels 538 to 546 took 58 minutes: 540 (18 minutes, won at the 4th try), 543 (a loop, 10 minutes) and 545 (23 minutes, 2nd try), see below.
 - Levels 500 to 538 took 58 minutes, with two lost tries (510, 525). Bombs took the last slime on 515 and 520 and both levels were won.
@@ -198,6 +197,21 @@ More weight on slimes changed nothing (60 boards).
   the log while the target box still wants something would be the sign that it is wrong.
 - **Thinking time**: stays at 1 s (`PONDER`). In 60 made-up levels 1 s won 45 and 2 s won 49, which is within chance. Idea, not built: 2 s from the
   second try on.
+
+### Level 550 (2027-01-01)
+
+58 grass, 7 blue slimes, 5 green hats, much ice, 25 rows. Lost three times, won on the 4th try with a hammer (19:46). In simulation such levels are
+won in 27 to 48% of the tries, and nothing tried so far is clearly better.
+
+- **False "stuck board"**: the whole-board scan ends after 60 looks, and `brief()` had left the board half a scroll down, where it looked like a low
+  board without a match. Now `play()` goes back to the top and scans on while goals go. A second loop (empty look below, scroll up, again) is ended too.
+  `python nm_lab/play_test.py nummatch.py <rows> <left> <turns> <count>`: 5 of 11 drawn boards stalled before, 0 of 12 now.
+- Green hat counters were hardly ever read (4 of 302), now 269 of 302. A slime in the target box was sometimes taken for a wanted number (341, 346,
+  401, 520, 525); `crowned()` asks for the crown now. That is probably why the goal count jumped by 9 to 13 for a look or two.
+- No clear gain: 2 s of thinking (43 of 96 won, 36 with 1 s), hitting slimes last (16 of 48, 13 without).
+- Live since 20:05 (level 567).
+- **Open**: joins fail late in a try ("view 1 not found", 14 to 19 s each). Pictures of it (`new/lost*`) are only saved while `new/` holds fewer than 300
+  files, so old ones were moved to `new/old` at about 20:41.
 
 ### Levels 395 and 398
 
