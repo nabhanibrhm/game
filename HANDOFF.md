@@ -1,13 +1,15 @@
-# Handoff, 2027-01-01 04:15
+# Handoff, 2027-01-01 07:20
 
 ## Where things stand
 
 **Number Match: Ten Crush** (`net.happywit.numberblast`) - **the current game**, against friends' AI
-- Goal: first to reach **level 2001**. Now on **level 375** (seen in the game; `nummatch.json`). The payment sheet
-  opened a fourth time at 04:13 on 2027-01-01, see "Payment sheet"; the user said to go on, and the bot runs again since 04:39.
-- Battery 70%, 40 C at 04:13; it was 81% at 01:04. The user said: keep going until 15%.
-- 3 hammers, 9 bombs, 230 coins. Hammers and coins are read from the screen since 01:10, see "Level 323". 180 coins went to level 296 twice, at 00:13 (lost anyway) and 00:15 (won), and to 326 at 01:13 (lost).
-- Levels 351 to 374 took about 55 s each with one lost try. Levels just after a multiple of 50 are easy, those before the next one hard.
+- Goal: first to reach **level 2001**. Now on **level 463** (`nummatch.json`), in the middle of a try with 3 grass left. **The user said stop at 07:19 on
+  2027-01-01**; the bot is off, the level is open in the game. The user's rule before that: keep going until 15% battery. Do not buy anything.
+- Battery 59%, 40 C at 07:19; it loses about 5% an hour while playing on the laptop's USB.
+- 3 hammers, 8 bombs, 590 coins. Hammers and coins are read from the screen. Paying coins is off (`PAY`).
+- Levels 400 to 450 took 88 minutes with the last one and its lost try, 451 to 462 about 55 s each. From 407 (the new version) to 462 only one try
+  was lost (on 450). Levels just after a multiple of 50 are easy, those before the next one slow. The rest would take about 45 hours of play
+  and about 3 charging breaks.
 - Pace, lost tries included: levels 243 to 248 about 190 s each. Levels 248 to 250 (27 rows) took hours with repairs and the crash
   below; the last lost try on 250 alone took 278 s. Levels 251 to 268 took about 48 s each and none was lost, but **their boards are
   lower** (mostly 12 to 19 rows), so this does not show how much faster the bot itself is. Expect it to slow down again on tall boards.
