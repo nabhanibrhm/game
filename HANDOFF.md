@@ -1,15 +1,20 @@
-# Handoff, 2027-01-01 18:34
+# Handoff, 2027-01-02 00:40
 
 ## Where things stand
 
 **Number Match: Ten Crush** (`net.happywit.numberblast`) - **the current game**, against friends' AI
-- Goal: first to reach **level 2001**. Now on **level 550** (`nummatch.json`), in the middle of a try (449 s in, 28 goals left). **The user said
-  stop at about 18:34 on 2027-01-01**; the bot is off, the level is open in the game. The user's rule before that: keep going until 15%
-  battery. Do not buy anything.
-- Battery 43%, 43 C at 18:34. **The laptop's USB port does not charge the phone while the game is open**: 44% at 15:27 and still 44% at 18:14,
-  with the bot off. It needs a wall charger.
-- Levels 546 to 550 took 10 minutes (18:15 to 18:25) with one lost try (549, 4 goals left, no match left).
-- 3 hammers, 3 bombs, 930 coins. Paying coins is off (`PAY`).
+- Goal: first to reach **level 2001**. Now on **level 700** (`nummatch.json`), at the start of the second try. **The user said stop at 00:39 on
+  2027-01-02**; the bot is off, the level is open in the game, the screen is off and locked (**the user has to unlock it**). The user's rule before
+  that: keep going until 15% battery. Do not buy anything.
+- Battery 39%, 43 C at 00:39. It loses a bit over 5% an hour while playing. **The laptop's USB port does not charge the phone while the game is
+  open** (44% at 15:27 and at 18:14, with the bot off); use a wall charger.
+- "Stay awake" (Developer options) was found off at 19:14 on 2027-01-01, not by the bot. Taps keep the screen on while the bot plays; before it
+  starts the phone can lock itself, and then the log says `SLOW: the system does not answer`.
+- 12 hammers, 4 bombs, 1630 coins. Paying coins is off (`PAY`). Nothing was bought.
+- Levels 551 to 599 took 91 minutes (3 lost tries), 600 to 650 93 minutes (4), 650 to 700 103 minutes (7, at least 4 of them before the bot knew blue
+  hats). About 110 to 120 s a level, so about 45 hours of play are left, and about 3 charging breaks.
+- **Level 700**: 27 rows, 9 yellow slimes, 7 blue hats, much grass and ice. First try lost after 485 s with 4 goals left. No new tile, read correctly in the
+  pictures looked at: a hard one like 550.
 - Levels 538 to 546 took 58 minutes: 540 (18 minutes, won at the 4th try), 543 (a loop, 10 minutes) and 545 (23 minutes, 2nd try), see below.
 - Levels 500 to 538 took 58 minutes, with two lost tries (510, 525). Bombs took the last slime on 515 and 520 and both levels were won.
 - Levels 463 to 500 took 73 minutes, with one lost try (491). 464 to 483 about 86 s each, 496 to 499 about 195 s each.
@@ -217,7 +222,7 @@ slime that hides its number: "0 goals" while the target still wanted hats, first
 - **672**: lost although 11 matches would have won it. They had not gone, probably one lost tap (not proven); `play()` then tapped its own matches and
   asked for a new scan only after 8. Now it scans again at once. In drawn variants 16 of 16 won, 8 before.
 - Hammers: still 2 a try at most. In 40 stuck endgames one was enough in 17, two in 3, three in 1.
-- Live since 00:21 (level 697). **Not yet seen at work on the phone.**
+- Live since 00:21 (level 697). 697 to 699 were won with it; the guards themselves have not been seen at work on the phone.
 
 ### Level 550 (2027-01-01)
 
