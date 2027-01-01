@@ -154,6 +154,7 @@ ROUND = np.hypot(*np.mgrid[-20:21, -20:21])
 ROUND = (ROUND > 17) & (ROUND < 25)  # where the edge of a ring is
 
 LOTUS = -7  # inside read() only
+MAGIC = planner.MAGIC  # MAGIC - n is a blue hat that wants n more
 HAT = planner.HAT  # HAT - n is a green hat that wants n more numbers next to it
 HOLE = -8  # a blank without a faint old number, where a hat stood: the game lets no match go across it. It seems to forget that when
 # it is restarted (levels 230 and 250 were won right after a restart), so HOLES is off after a restart, for the rest of the try.
@@ -289,13 +290,25 @@ def read(a, rows=12, whole=False, o=0):
     lime = ((G > 150) & (R < 150) & (B < 90) & (G > R + 70)).sum((2, 3))
     star = ((R > 235) & (G > 85) & (G < 170) & (B > 150) & (B < 225)).sum((2, 3))  # a pink starfish
     pink = ((R > 140) & (B > 105) & (G < 130) & (R > G + 60)).sum((2, 3))  # the body of a slime
+    sky, deep = ((R < 110) & (G > 120) & (B > 200)).sum((2, 3)), ((R < 60) & (G > 60) & (G < 170) & (B > 170)).sum((2, 3))  # the two blues of a blue hat
+    def beside(r, c):  # background shows on both sides of a hat below its brim; snow on ice has the same blues, but fills its tile
+        y, x = ys[r, 20], xs[c, 20]
+        return all(((q[..., 1] < 40) & (q[..., 0] < 120)).mean() > 0.5 for q in (a[y + 1:y + 11, x - 28:x - 23], a[y + 1:y + 11, x + 24:x + 29]))
     want = crowned(a)
     dim = {k: near(COLORS[k - 1], 120).sum((2, 3)) for k in (1, 3, 4)}  # a number that shines through a slime
-    out, hats, green_hats, on_grass = [], [], [], set()
+    out, hats, green_hats, blue_hats, on_grass = [], [], [], [], set()
     for r in range(rows):
         line = []
         for c in range(COLS):
             best = int(hits[:, r, c].argmax())
+            if sky[r, c] > 650 and deep[r, c] > 520 and beside(r, c):
+                v = WALL  # a blue hat ("5/8"), from level 651
+                blue_hats.append((r, c))
+                line.append(v)
+                continue
+            if sky[r, c] > 200 and deep[r, c] > 250 and beside(r, c):
+                line.append(HIDDEN)  # one that is full, flying away
+                continue
             if star[r, c] > 1000:
                 v = HIDDEN  # a starfish sits on a cell, blank or not, and is no goal
             elif pink[r, c] > 480 and tan[r, c] <= 140 and metal[r, c] <= 500 and star[r, c] < 600 and not chosen[r, c] and dark[r, c] < 300 and gold[r, c] <= 150:  # a dizzy slime, with stars around its head
@@ -341,6 +354,11 @@ def read(a, rows=12, whole=False, o=0):
             else:
                 k = max(dim, key=lambda k: dim[k][r, c])
                 v = NONE if glow[r, c] <= 500 else 20 + k if dim[k][r, c] > 120 else FACE
+            if v > RING:
+                y, x = ys[r, 20], xs[c, 20]
+                edge = [np.median(q.reshape(-1, 3), 0) for q in (a[y - 26:y - 20, x - 26:x - 20], a[y - 26:y - 20, x + 21:x + 27], a[y + 21:y + 27, x - 26:x - 20], a[y + 21:y + 27, x + 21:x + 27])]
+                if sum(q[1] > 90 and q[2] > 110 and q[1] > q[0] + 10 for q in edge) >= 3:
+                    v = -10 - (v - RING)  # a frozen ring: nothing to match until the ice is gone
             if v in (21, 24) and (r, c) not in on_grass:
                 v = 20 + shining(cells[r, c], v - 20)
             elif v == 25 and pink[r, c] <= 480 and ((R[r, c] > 200) & (B[r, c] > 95)).sum() > 220:
@@ -367,6 +385,11 @@ def read(a, rows=12, whole=False, o=0):
                 while r + 1 < len(out) and never[r + 1] and row[end - 1] == BLANK and plain[r, end - 1]:  # the last row was never full
                     end -= 1
                 out[r] = [HOLE if v == BLANK and plain[r, c] and c < end else v for c, v in enumerate(row)]
+    for r, c in blue_hats:
+        if r < len(out):
+            n = hat_wants(a, ys[r, 20], xs[c, 20])
+            near = sum(out[y][x] not in (BLANK, WALL) for y in range(max(r - 1, 0), min(r + 2, len(out))) for x in range(max(c - 1, 0), min(c + 2, COLS)))
+            out[r][c] = MAGIC - max(min(near, 8) if n is None else n, 1)
     for r, c in green_hats:  # the solver fills them first: a full one throws new grass on the board
         near = sum(out[y][x] not in (BLANK, WALL) for y in range(max(r - 1, 0), min(r + 2, len(out))) for x in range(max(c - 1, 0), min(c + 2, COLS))) if r < len(out) else 0
         n = hat_wants(a, ys[r, 20], xs[c, 20])
@@ -585,6 +608,11 @@ def strip(a, low=False):
         grass = ((q[..., 1] > 80) & (q[..., 0] < 60) & (q[..., 2] < 60)).sum() > 400
         k = int(np.argmax(ink)) + 1
         light = q[q.max(2) > 120]
+        blues = (((q[..., 0] < 110) & (q[..., 1] > 120) & (q[..., 2] > 200)) | ((q[..., 0] < 60) & (q[..., 1] > 60) & (q[..., 1] < 170) & (q[..., 2] > 170))).mean()
+        rim = [a[250:260, x - 28:x - 23], a[250:260, x + 24:x + 29]] if low else [a[934:938, x - 27:x - 22], a[934:938, x + 23:x + 28]]
+        if blues > 0.4 and all(((z[..., 1] < 40) & (z[..., 0] < 120)).mean() > 0.5 for z in rim):
+            out.append(MAGIC - 4)  # a blue hat; its number does not show
+            continue
         if max(ink) >= 6 and sorted(ink)[-2] * 2 < max(ink) and (dark or grass):  # a 1 shows as little as 6
             out.append(k + (10 if grass or k in want else 0))  # its shape is cut off, so any number of a wanted color counts
         elif dark and max(ink) < 3 and len(light) < 6:
@@ -1539,7 +1567,7 @@ class Player:
                                 line.pop()
                             break
                     # plan on in memory while it is sure what the board will look like: a look costs seconds
-                    stop = stop or not more or slimes or dead or len(line) >= 10 or not goals(board) or not pairs(board) or \
+                    stop = stop or not more or planner.freezes(*line[-1]) or slimes or dead or len(line) >= 10 or not goals(board) or not pairs(board) or \
                         any(v == HIDDEN or v > 60 for row in board for v in row)
             if slimes:  # it hops after 5 matches or when it is hit
                 hit = next((i for i, (x, pair) in enumerate(line) if any(20 < x[r][c] < 30 for r, c in pair)), 9)

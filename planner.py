@@ -11,6 +11,7 @@ COLS = 9
 BLANK, ROCK, NONE, ICE, HIDDEN, FACE, WALL = 0, -1, -2, -3, -4, -5, -6
 # -10 * layers - number: ice with a number that shines through. Each number matched next to it takes a layer away. 5 less: there is
 # grass under it, so it stays a goal once it is open.
+MAGIC = -110  # MAGIC - n is a blue hat (from level 651) that wants n more. When it is full it goes, and three numbers somewhere freeze
 HAT = -100  # HAT - n is a green hat that wants n more numbers next to it. Then it goes, and throws grass on the board
 RING = 120  # plus 1 to 5: a number in a ring, which gets a new number each time it is matched
 BATCH = int(os.environ.get('BATCH', '6'))
@@ -104,6 +105,10 @@ def after(b, pair):
             b[r][c] = HIDDEN
         elif b[r][c] == NONE:
             b[r][c] = BLANK
+        elif b[r][c] < MAGIC:
+            b[r][c] += sum(max(abs(y - r), abs(x - c)) < 2 for y, x in pair)
+            if b[r][c] >= MAGIC:
+                b[r][c] = BLANK
         elif b[r][c] < HAT:
             b[r][c] += sum(max(abs(y - r), abs(x - c)) < 2 for y, x in pair)
             if b[r][c] >= HAT:
@@ -123,8 +128,12 @@ def goals(b):
 def empties(b, pair):
     """Whether a row may go away with this pair: those below move up then."""
     cells = around(b, pair)
-    goes = {(r, c) for r, c in cells if b[r][c] == NONE or HAT - 3 < b[r][c] < HAT} | {(r, c) for r, c in pair if b[r][c] < 60}
+    goes = {(r, c) for r, c in cells if b[r][c] == NONE or HAT - 3 < b[r][c] < HAT or MAGIC - 3 < b[r][c] < MAGIC} | {(r, c) for r, c in pair if b[r][c] < 60}
     return any(any(b[r]) and all((r, c) in goes or not b[r][c] for c in range(COLS)) for r in {r for r, c in cells})
+
+def freezes(b, pair):
+    """Whether this pair fills a blue hat: then some numbers freeze, and the board has to be looked at again."""
+    return any(b[r][c] < MAGIC and b[r][c] + sum(max(abs(y - r), abs(x - c)) < 2 for y, x in pair) >= MAGIC for r, c in around(b, pair))
 
 def plan(b, skip=(), most=BATCH, keep_off=frozenset(), seconds=None):
     """Matches that can be tapped one after the other without looking again, and whether a row goes away with the last."""
@@ -143,6 +152,8 @@ def plan(b, skip=(), most=BATCH, keep_off=frozenset(), seconds=None):
         out.append(pair)
         if empties(b, pair):
             return out, True
+        if freezes(b, pair):
+            break
         b = after(b, pair)
     return (out, False) if out else greedy_plan(b, skip, most, keep_off)
 
@@ -158,6 +169,8 @@ def solve(b, seconds):
     line = []
     for pair in got[3]:
         line.append((b, pair))
+        if freezes(b, pair):
+            break
         b = after(b, pair)
     return line
 
