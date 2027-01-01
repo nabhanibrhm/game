@@ -189,8 +189,8 @@ More weight on slimes changed nothing (60 boards).
 - **Slow looks on a board that got shorter** (545 took 720 and 642 s): the slow scan went on over the level's whole scroll range of 17 rows with 11
   to 15 rows left. `brief()` now looks at the top only, and half a scroll further down if needed, once 16 rows or fewer are left. In simulation
   about half the time at 11 to 16 rows. Installed at 15:34 on 2027-01-01, **not yet seen in a real level**: look for "1 views" or "2 views" in `HUGE:`.
-- **Ice is no goal**: the C solver counted every ice tile as one, but no target box asks for ice (about 60 boxes of levels 248 to 545 looked at). Since
-  15:50 only ice with grass or a wanted number below, ice that touches a yellow hat and ice that cannot be read count. A wanted number below ice is
+- **Ice is no goal**: the C solver counted every ice tile as one, but no target box asks for ice (about 30 to 60 boxes of levels 248 to 545 looked at, in two partly equal samples). Since
+  15:56 only ice with grass or a wanted number below, ice that touches a yellow hat and ice that cannot be read count. A wanted number below ice is
   5 less, like grass. Made-up levels like 540: 75 of 96 won instead of 62. **Not yet seen in a real level**: "0 goals" or a very low number in
   the log while the target box still wants something would be the sign that it is wrong.
 - **Still to do**: the thinking time. Old rule, 36 levels: 0.5 s won 22, 1 s (`PONDER`, what the bot uses) 25, 1.5 s 29, 3 s 29.
