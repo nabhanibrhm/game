@@ -201,7 +201,7 @@ def melts():
         z = np.load(os.path.join(HERE, 'numice.npz'))
     except OSError:
         return None
-    looks, codes = [], []
+    looks, codes, digits = [], [], []
     for kind in (1, 2, 3, 4):
         for grass in (0, 1) if kind != 3 else (0,):  # no snow-capped tile on grass was seen yet
             ground = z['G'] if grass else np.broadcast_to(z['D'], (41, 41, 3))
@@ -209,7 +209,8 @@ def melts():
                 color = min(d, 10 - d)
                 looks.append(z['B'][kind, grass] + z['K'][kind] * z['M'][d][..., None] * (COLORS[color - 1] - ground))
                 codes.append(20 + color if kind == 4 else -10 * kind - color - 5 * grass)
-    return np.stack(looks)[:, 2:39:3, 2:39:3].astype(np.int16), np.array(codes)
+                digits.append(d)
+    return np.stack(looks)[:, 2:39:3, 2:39:3].astype(np.int16), np.array(codes), np.array(digits)
 
 MELT = melts()
 
@@ -232,6 +233,24 @@ def frozen(a, y, x):
     if best and best[1] > 0:  # the edge of the slime is known less well
         return best[1] if best[0] < 72 and best[2] > best[0] * 1.15 else None
     return best[1] if best and best[0] < 40 and best[2] > best[0] * 1.08 + 1 else None
+
+def plain_ice(v):
+    """Ice with a number below that nobody asked for. No target box wants ice (30 of them looked at), so it is no goal."""
+    return HAT < v < -10 and (-v - 1) % 10 < 5
+
+def wanted_ice(a, y, x, v, want):
+    """Whether the ice v around y, x covers one of the digits of the target box. In doubt, yes."""
+    color = (-v - 1) % 10 + 1
+    mine = {color, 10 - color} & want
+    if not mine or not MELT or len(mine) == len({color, 10 - color}):
+        return bool(mine)
+    t = a[y - 18:y + 19:3, x - 18:x + 19:3]
+    if t.shape != (13, 13, 3):
+        return True
+    at = MELT[1] == v
+    fit = np.minimum(np.abs(MELT[0][at] - t).sum(3), 150).mean((1, 2))
+    other = min(q for q, d in zip(fit, MELT[2][at]) if d not in mine)
+    return bool(min(q for q, d in zip(fit, MELT[2][at]) if d in mine) < other * 1.1 + 1)
 
 def read(a, rows=12, whole=False, o=0):
     """The board from a half-size picture (int16 array): rows of cells, ending at the first line that is no cell."""
@@ -322,6 +341,8 @@ def read(a, rows=12, whole=False, o=0):
                 v = frosty(a, ys[r, 20], xs[c, 20]) or v
             if v in (ICE, ROCK):
                 v = under(a, ys[r, 20], xs[c, 20]) or v
+            if want and plain_ice(v) and wanted_ice(a, ys[r, 20], xs[c, 20], v, want):
+                v -= 5
             line.append(ICE if v == LOTUS else v)
         if line.count(NONE) >= 8 and not whole:
             break
@@ -346,6 +367,8 @@ def read(a, rows=12, whole=False, o=0):
             for x in range(max(c - 1, 0), min(c + 2, COLS)):
                 if 0 < out[y][x] < 10:
                     out[y][x] += 10
+                elif plain_ice(out[y][x]):
+                    out[y][x] -= 5
     STARS[1] = False
     if (star > 1000).any() and (STARS[0] or out and not any(out[-1])) and not pairs(out):  # nothing else left, also not
         # further down: matches go through a starfish if the cell below is blank
@@ -466,7 +489,7 @@ def bombs_needed(board, slimes):
     """How many bombs would collect all that is left: one for each slime, and for each 3x3 area around a number that covers the
     other goals. 99 if something is left that a bomb is not known to clear: ice, lotus flowers, stone, hats, boxes."""
     left = {(r, c) for r, row in enumerate(board) for c, v in enumerate(row) if 10 < v < 20}
-    if any(v in (ROCK, ICE, NONE) or v < (HAT if planner.COLD[0] else -10) or HAT < v < -10 and -v % 10 in (6, 7, 8, 9, 0) or 30 < v < RING for row in board for v in row):
+    if any(v in (ROCK, ICE, NONE) or v < -10 and not plain_ice(v) or 30 < v < RING for row in board for v in row):
         return 99
     at = [(r, c) for r, row in enumerate(board) for c, v in enumerate(row) if 0 < v < 30]
     near = lambda q: {p for p in left if abs(p[0] - q[0]) < 2 and abs(p[1] - q[1]) < 2}
@@ -1720,7 +1743,7 @@ class Player:
             slimes = slime_goal(a)
             def worth(r, c):
                 near = {(y, x) for y in range(max(r - 1, 0), min(r + 2, len(b))) for x in range(max(c - 1, 0), min(c + 2, COLS))}
-                aims = sum((20 if slimes else 0) if 20 < b[y][x] < 30 else 1 if b[y][x] > 10 or b[y][x] == ICE or b[y][x] < -10 else 0 for y, x in near)
+                aims = sum((20 if slimes else 0) if 20 < b[y][x] < 30 else 1 if b[y][x] > 10 or b[y][x] == ICE or b[y][x] < -10 and not plain_ice(b[y][x]) else 0 for y, x in near)
                 rest = pairs([[BLANK if (y, x) in near else v for x, v in enumerate(row)] for y, row in enumerate(b)])
                 return aims, min(len(rest), 3), -sum(b[y][x] > 0 for y, x in near)  # goals, matches that are left, few other numbers
             spots = [(worth(r, c), r, c) for r, row in enumerate(b) for c, v in enumerate(row) if 0 < v < 30 and 500 < Y0 + DY * r + 2 * o < 1860]

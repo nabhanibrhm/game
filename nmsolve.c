@@ -26,7 +26,8 @@ static int number(void) { static const char k[9] = {1, 1, 2, 2, 3, 3, 4, 4, 5}; 
 
 /* -10 * layers - number is ice with a number that shines through: each number matched next to it takes a layer away. */
 /* RING + 1 to 5 is a number in a ring: it can be matched, and a new number takes its place, for ever. */
-static int is_goal(int v) { return (v > 10 && v < RING) || (v < 0 && v >= ICE) || v < -10 || v == PAD; }
+/* no target box asks for ice. Only grass or a wanted number below it (5 less) is a goal, and ice that could not be read */
+static int is_goal(int v) { return (v > 10 && v < RING) || (v < 0 && v >= ICE) || v < HAT || (v < -10 && (-v - 1) % 10 > 4) || v == PAD; }
 
 static int count_goals(const Board *b) {
     int g = 0;
@@ -70,7 +71,7 @@ static void apply(Board *b, Pair p, int open) {
                 }
                 else if (*v < -20) *v += 10;
                 else if (*v < -15) *v = -5 - *v;  /* with grass under it: still a goal */
-                else if (*v < -10) { *v = -10 - *v; b->goals--; }
+                else if (*v < -10) *v = -10 - *v;
                 else if (*v == ICE) { *v = open == 1 ? number() : HIDDEN; b->goals--; }
                 else if (*v == ROCK) { *v = open == 1 ? number() : HIDDEN; b->goals--; }
                 else if (*v == NONE) { *v = BLANK; b->goals--; }

@@ -118,7 +118,7 @@ def after(b, pair):
     return [row for r, row in enumerate(b) if r not in gone] + [[BLANK] * COLS for _ in gone]
 
 def goals(b):
-    return sum(10 < v < RING or v in (ROCK, ICE, NONE) or v < (HAT if COLD[0] else -10) or HAT < v < -10 and -v % 10 in (6, 7, 8, 9, 0) for row in b for v in row)
+    return sum(10 < v < RING or v in (ROCK, ICE, NONE) or v < HAT or HAT < v < -10 and -v % 10 in (6, 7, 8, 9, 0) for row in b for v in row)
 
 def empties(b, pair):
     """Whether a row may go away with this pair: those below move up then."""
