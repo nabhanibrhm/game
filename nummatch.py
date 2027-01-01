@@ -690,6 +690,9 @@ def selected(a):
     return out
 
 class Player:
+    lost, paid, synced, reopened = 0, False, 0, 0.0
+    vain = 99  # with this many rows or more brief() is not tried again
+    low, half = (None, 99), False  # the try and the rows of its board in the last survey(); whether its second view is only half a scroll down
     rounds = ()  # the boards of this try on which the same first match was tapped: how often, see finish_huge()
     hunt = False  # whether the goal is a crowned number that only a ring can show
     ranged, unquick = None, 0  # how far the slow scan saw the board scroll, and how often three() failed with that
@@ -1266,19 +1269,54 @@ class Player:
                     return None
         return [(0, top[1], top[0], top[2]), (k, mid[1], mid[0], mid[2]), (most, low[1], low[0], low[2])]
 
+    def this_try(self):
+        return self.level, self.lost, self.paid, self.synced, self.reopened
+
+    def brief(self):
+        """The views of a board that has become low: how far it scrolls stays the same for the whole level, but below the last number there is
+        nothing to see. One look at the top, and one half a scroll further down if needed. Blank rows below the numbers must show, as rows
+        without numbers go away; else None, and the whole board is looked at."""
+        rows = self.low[1]
+        v = self.look(False, self.seen_last)  # the last picture was often taken here too: an old one from a frozen video must not count
+        if not v[0] or v[1] > 1 or len(v[0]) < 12:
+            return None
+        last = lambda b: max((r for r, row in enumerate(b) if any(row)), default=-1)
+        ends = all(q == BLANK for q in strip(v[2]))
+        if ends and last(v[0]) < (12 if rows <= 12 else 11):
+            return [(0, v[1], v[0], v[2])]
+        if not self.huge:
+            return None
+        step = int(8 * DY)
+        self.tap([], self.drag(1700, 1700 - step, steps=8, hold=0.6))
+        w = self.look(None, v[2])
+        if not w[0]:
+            return None
+        k = join(v, w)[1] or place(v, w, step / 2) or 0
+        if not 5 < k < 10 or last(w[0]) > len(w[0]) - 2:
+            return None
+        if sum(x > 0 and y > 0 and x != y or (x > 0) != (y > 0) for r, q in zip(v[0][k:], w[0]) for x, y in zip(r, q)) > 2:
+            return None
+        return [(0, v[1], v[0], v[2]), (k, w[1], w[0], w[2])]
+
     def survey(self, down=True):
         """Pages through a board of any height. Returns the whole board and its views (first row, offset, rows, picture),
         the last one showing, or None."""
         if self.huge and self.ranged and self.unquick < 3:  # the slow scan before this one found how far the board scrolls: use the quick ones
             self.depth, self.huge = {self.ranged: 1}, self.ranged[0] > 14
             print('  it scrolls %d rows: %s views' % (self.ranged[0], 'three' if self.huge else 'two'), flush=True)
-        self.ranged = None
-        views = self.three(down) if self.huge and self.depth and self.tall() >= 15 else None if self.huge else self.both(down)
+        self.ranged, self.half = None, False
+        views = self.brief() if self.low[0] == self.this_try() and self.low[1] <= (16 if self.huge else 12) and self.low[1] < self.vain else None
+        brief = bool(views)
+        self.vain = 99 if brief else min(self.low[1], self.vain) if self.low[0] == self.this_try() and self.low[1] <= 16 else 99
+        if brief:
+            self.half = len(views) > 1
+        else:
+            views = self.three(down) if self.huge and self.depth and self.tall() >= 15 else None if self.huge else self.both(down)
         quick, self.showing = bool(views), None
         if self.huge and self.depth and not quick:
             self.unquick += 1
         if quick:
-            self.showing = len(views) - 1 if down else 0
+            self.showing = len(views) - 1 if down or brief else 0
         if self.covered or not views and not self.huge:
             return None
         if not views:
@@ -1324,6 +1362,7 @@ class Player:
                     board.append(list(row))
         while board and not any(board[-1]):
             board.pop()
+        self.low = self.this_try(), len(board)
         return board, views
 
     def go(self, views, j, at, board):
@@ -1331,7 +1370,7 @@ class Player:
         Its numbers tell which rows of the board show. A picture from before the scroll still shows the old place: then
         it looks again, and scrolls from there."""
         for turn in range(4):
-            if j == 0 or not self.huge or self.showing is not None and j == len(views) - 1:
+            if j == 0 or not self.huge or self.showing is not None and j == len(views) - 1 and not self.half:
                 if turn == 1:
                     v = self.look()  # the video was a little late
                 else:

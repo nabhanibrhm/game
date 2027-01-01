@@ -186,8 +186,10 @@ More weight on slimes changed nothing (60 boards).
   plain ice (-16 to -20, -26 to -30). **`nummatch.py`, `planner.py`, `nmsolve.c` and `numice.npz` belong together**, and `nmsolve` must be rebuilt.
   On 26 pictures of 545 unread tiles went from 111 to 50, mostly explosions and hopping slimes.
 - In simulation that won no more levels (`nm_lab/sim540.py`: 22 of 36, 23 before). First sign only: 1.5 s thinking won 16 of 18, 0.5 s 10 to 12.
-- **Still to do**: on boards that got shorter the slow scan goes on with 3 or 4 views ("three views: 8 and 0, not 17"), with one match per look of
-  about 10 s (545 took 720 and 642 s). Then the thinking time. The sub agent had just begun with it.
+- **Slow looks on a board that got shorter** (545 took 720 and 642 s): the slow scan went on over the level's whole scroll range of 17 rows with 11
+  to 15 rows left. `brief()` now looks at the top only, and half a scroll further down if needed, once 16 rows or fewer are left. In simulation
+  about half the time at 11 to 16 rows. Installed at 15:34 on 2027-01-01, **not yet seen in a real level**: look for "1 views" or "2 views" in `HUGE:`.
+- **Still to do**: the thinking time. With 36 made-up levels: 0.5 s won 22, 1 s (`PONDER`, what the bot uses) 25, 1.5 s 29. More runs are needed.
 
 ### Levels 395 and 398
 
