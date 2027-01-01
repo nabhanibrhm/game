@@ -1,12 +1,14 @@
-# Handoff, 2027-01-01 07:20
+# Handoff, 2027-01-01 10:33
 
 ## Where things stand
 
 **Number Match: Ten Crush** (`net.happywit.numberblast`) - **the current game**, against friends' AI
-- Goal: first to reach **level 2001**. Now on **level 463** (`nummatch.json`), in the middle of a try with 3 grass left. **The user said stop at 07:19 on
-  2027-01-01**; the bot is off, the level is open in the game. The user's rule before that: keep going until 15% battery. Do not buy anything.
-- Battery 59%, 40 C at 07:19; it loses about 5% an hour while playing on the laptop's USB.
-- 3 hammers, 8 bombs, 590 coins. Hammers and coins are read from the screen. Paying coins is off (`PAY`).
+- Goal: first to reach **level 2001**. Now on **level 500** (`nummatch.json`), in the middle of a try with about 12 goals left. **The user said
+  stop at about 10:32 on 2027-01-01**; the bot is off, and the phone showed its home screen then. The user's rule before that: keep going
+  until 15% battery. Do not buy anything.
+- Battery 90%, 43 C at 10:32; it lost about 6% an hour while playing on the laptop's USB.
+- 2 hammers, 4 bombs, 750 coins. Hammers and coins are read from the screen. Paying coins is off (`PAY`).
+- Levels 463 to 500 took 73 minutes, with one lost try (491). 464 to 483 about 86 s each, 496 to 499 about 195 s each.
 - Levels 400 to 450 took 88 minutes with the last one and its lost try, 451 to 462 about 55 s each. From 407 (the new version) to 462 only one try
   was lost (on 450). Levels just after a multiple of 50 are easy, those before the next one slow. The rest would take about 45 hours of play
   and about 3 charging breaks.
