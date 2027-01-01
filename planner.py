@@ -9,7 +9,8 @@ import os, random, shutil, subprocess, threading, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLS = 9
 BLANK, ROCK, NONE, ICE, HIDDEN, FACE, WALL = 0, -1, -2, -3, -4, -5, -6
-# -10 * layers - number: ice with a number that shines through. Each number matched next to it takes a layer away.
+# -10 * layers - number: ice with a number that shines through. Each number matched next to it takes a layer away. 5 less: there is
+# grass under it, so it stays a goal once it is open.
 HAT = -100  # HAT - n is a green hat that wants n more numbers next to it. Then it goes, and throws grass on the board
 RING = 120  # plus 1 to 5: a number in a ring, which gets a new number each time it is matched
 BATCH = int(os.environ.get('BATCH', '6'))
@@ -110,14 +111,14 @@ def after(b, pair):
         elif b[r][c] < -10:
             for y, x in pair:
                 if max(abs(y - r), abs(x - c)) < 2 and b[r][c] < -10:
-                    b[r][c] = b[r][c] + 10 if b[r][c] < -20 else -10 - b[r][c]
+                    b[r][c] = b[r][c] + 10 if b[r][c] < -20 else -10 - b[r][c] if b[r][c] > -16 else -5 - b[r][c]
     for r, c in pair:
         b[r][c] = (RING if b[r][c] > RING else b[r][c] // 30 * 30 - 30) + random.choice((1, 1, 2, 2, 3, 3, 4, 4, 5)) if b[r][c] > 60 else BLANK
     gone = {r for r, c in cells if not any(b[r])}
     return [row for r, row in enumerate(b) if r not in gone] + [[BLANK] * COLS for _ in gone]
 
 def goals(b):
-    return sum(10 < v < RING or v in (ROCK, ICE, NONE) or v < (HAT if COLD[0] else -10) for row in b for v in row)
+    return sum(10 < v < RING or v in (ROCK, ICE, NONE) or v < (HAT if COLD[0] else -10) or HAT < v < -10 and -v % 10 in (6, 7, 8, 9, 0) for row in b for v in row)
 
 def empties(b, pair):
     """Whether a row may go away with this pair: those below move up then."""

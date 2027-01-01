@@ -69,6 +69,7 @@ static void apply(Board *b, Pair p, int open) {
                     }
                 }
                 else if (*v < -20) *v += 10;
+                else if (*v < -15) *v = -5 - *v;  /* with grass under it: still a goal */
                 else if (*v < -10) { *v = -10 - *v; b->goals--; }
                 else if (*v == ICE) { *v = open == 1 ? number() : HIDDEN; b->goals--; }
                 else if (*v == ROCK) { *v = open == 1 ? number() : HIDDEN; b->goals--; }

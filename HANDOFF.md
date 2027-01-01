@@ -1,13 +1,14 @@
-# Handoff, 2027-01-01 11:33
+# Handoff, 2027-01-01 12:34
 
 ## Where things stand
 
 **Number Match: Ten Crush** (`net.happywit.numberblast`) - **the current game**, against friends' AI
-- Goal: first to reach **level 2001**. Now on **level 538** (`nummatch.json`), in the middle of a try with about 35 goals left. **The user said
-  stop at about 11:32 on 2027-01-01**; the bot is off, the level is open in the game. The user's rule before that: keep going until 15%
+- Goal: first to reach **level 2001**. Now on **level 546** (`nummatch.json`), in the middle of a try with about 13 goals left. **The user said
+  stop at about 12:32 on 2027-01-01**; the bot is off, the level is open in the game. The user's rule before that: keep going until 15%
   battery. Do not buy anything.
-- Battery 85%, 41 C at 11:32; it loses 5 to 6% an hour while playing on the laptop's USB.
-- 4 hammers, about 3 bombs (a 3 and a 5 look alike there), 930 coins. Paying coins is off (`PAY`).
+- Battery 81%, 41 C at 12:33; it loses 5 to 6% an hour while playing on the laptop's USB.
+- 3 hammers, 3 bombs, 930 coins. Paying coins is off (`PAY`).
+- Levels 538 to 546 took 58 minutes: 540 (18 minutes, won at the 4th try), 543 (a loop, 10 minutes) and 545 (23 minutes, 2nd try), see below.
 - Levels 500 to 538 took 58 minutes, with two lost tries (510, 525). Bombs took the last slime on 515 and 520 and both levels were won.
 - Levels 463 to 500 took 73 minutes, with one lost try (491). 464 to 483 about 86 s each, 496 to 499 about 195 s each.
 - Levels 400 to 450 took 88 minutes with the last one and its lost try, 451 to 462 about 55 s each. From 407 (the new version) to 462 only one try
@@ -173,6 +174,20 @@ More weight on slimes changed nothing (60 boards).
 - On a board without scrolling, `play()` now thinks 1 s for slimes and counts the matches until the hop.
 - A solver that also models the new ice needed 29 matches instead of 31 in `nm_lab/coldsim.py` and won no more levels: not installed.
 - `python nm_lab/playtest.py <picture> 11` shows what `play()` would tap first on a picture.
+
+### Levels 540 to 545 (2027-01-01)
+
+- **Endless loop on 543**: the two halves of the board had been joined at row 12 instead of 15, so the bot tapped matches that were not there.
+  The refusals were not noticed, as `fresh()` compared with a view that was not showing. Live since 12:21: a first join at rows 10 to 12 is
+  measured again, a refusal with such a join too, and the same match on the same board for the third time in a try counts as refused (`HUGE: the
+  same board and match`). That last one has not been seen in action.
+- **540 and 545**: 46 to 52 grass, 4 to 8 blue slimes, 3 or 4 green hats, much ice. Blue slimes on grass and ice over grass were not read. Live since
+  12:31: `frozen()` compares such tiles with `numice.npz` (made by `nm_lab/icefit.py`, then `icegrass.py`). Ice over grass is 5 less than
+  plain ice (-16 to -20, -26 to -30). **`nummatch.py`, `planner.py`, `nmsolve.c` and `numice.npz` belong together**, and `nmsolve` must be rebuilt.
+  On 26 pictures of 545 unread tiles went from 111 to 50, mostly explosions and hopping slimes.
+- In simulation that won no more levels (`nm_lab/sim540.py`: 22 of 36, 23 before). First sign only: 1.5 s thinking won 16 of 18, 0.5 s 10 to 12.
+- **Still to do**: on boards that got shorter the slow scan goes on with 3 or 4 views ("three views: 8 and 0, not 17"), with one match per look of
+  about 10 s (545 took 720 and 642 s). Then the thinking time. The sub agent had just begun with it.
 
 ### Levels 395 and 398
 

@@ -194,6 +194,45 @@ def frosty(a, y, x):
     fit = np.abs(COOL - ink).sum(1)
     return 21 + int(fit.argmin()) if fit.min() < 70 else FACE
 
+def melts():
+    """What each digit looks like below one to three layers of ice and below a blue slime, on the plain ground and on grass: made from
+    numice.npz, see nm_lab/icefit.py and icegrass.py. None without that file."""
+    try:
+        z = np.load(os.path.join(HERE, 'numice.npz'))
+    except OSError:
+        return None
+    looks, codes = [], []
+    for kind in (1, 2, 3, 4):
+        for grass in (0, 1) if kind != 3 else (0,):  # no snow-capped tile on grass was seen yet
+            ground = z['G'] if grass else np.broadcast_to(z['D'], (41, 41, 3))
+            for d in range(1, 10):
+                color = min(d, 10 - d)
+                looks.append(z['B'][kind, grass] + z['K'][kind] * z['M'][d][..., None] * (COLORS[color - 1] - ground))
+                codes.append(20 + color if kind == 4 else -10 * kind - color - 5 * grass)
+    return np.stack(looks)[:, 2:39:3, 2:39:3].astype(np.int16), np.array(codes)
+
+MELT = melts()
+
+def frozen(a, y, x):
+    """The ice or the blue slime around y, x with what is below: -10 * layers - color, 5 less if there is grass under it, 20 + color for the
+    slime. None if it looks like none of them."""
+    best = None
+    for up in (0, -1, 1):
+        t = a[y - 18 + up:y + 19 + up:3, x - 18:x + 19:3]
+        if t.shape != (13, 13, 3):
+            continue
+        if up == 0 and np.median(t[..., 2]) < np.median(t[..., 0]) + 8 and np.median(t[..., 1]) < 60:
+            return None  # nothing blue or green about it
+        fit = np.minimum(np.abs(MELT[0] - t).sum(3), 150).mean((1, 2))
+        k = int(fit.argmin())
+        if best is None or fit[k] < best[0]:
+            best = float(fit[k]), int(MELT[1][k]), float(fit[MELT[1] != MELT[1][k]].min())
+        if best[0] < 20 or best[0] > 110:
+            break
+    if best and best[1] > 0:  # the edge of the slime is known less well
+        return best[1] if best[0] < 72 and best[2] > best[0] * 1.15 else None
+    return best[1] if best and best[0] < 40 and best[2] > best[0] * 1.08 + 1 else None
+
 def read(a, rows=12, whole=False, o=0):
     """The board from a half-size picture (int16 array): rows of cells, ending at the first line that is no cell."""
     if not whole and not in_level(a):
@@ -277,6 +316,8 @@ def read(a, rows=12, whole=False, o=0):
                 v = 20 + shining(cells[r, c], v - 20)
             elif v == 25 and pink[r, c] <= 480 and ((R[r, c] > 200) & (B[r, c] > 95)).sum() > 220:
                 v = 23  # pink looks orange on a slime
+            if MELT and v in (NONE, ICE, ROCK, FACE):
+                v = frozen(a, ys[r, 20], xs[c, 20]) or v
             if v in (NONE, ICE, ROCK, FACE):
                 v = frosty(a, ys[r, 20], xs[c, 20]) or v
             if v in (ICE, ROCK):
@@ -425,7 +466,7 @@ def bombs_needed(board, slimes):
     """How many bombs would collect all that is left: one for each slime, and for each 3x3 area around a number that covers the
     other goals. 99 if something is left that a bomb is not known to clear: ice, lotus flowers, stone, hats, boxes."""
     left = {(r, c) for r, row in enumerate(board) for c, v in enumerate(row) if 10 < v < 20}
-    if any(v in (ROCK, ICE, NONE) or v < (HAT if planner.COLD[0] else -10) or 30 < v < RING for row in board for v in row):
+    if any(v in (ROCK, ICE, NONE) or v < (HAT if planner.COLD[0] else -10) or HAT < v < -10 and -v % 10 in (6, 7, 8, 9, 0) or 30 < v < RING for row in board for v in row):
         return 99
     at = [(r, c) for r, row in enumerate(board) for c, v in enumerate(row) if 0 < v < 30]
     near = lambda q: {p for p in left if abs(p[0] - q[0]) < 2 and abs(p[1] - q[1]) < 2}
@@ -649,6 +690,7 @@ def selected(a):
     return out
 
 class Player:
+    rounds = ()  # the boards of this try on which the same first match was tapped: how often, see finish_huge()
     hunt = False  # whether the goal is a crowned number that only a ring can show
     ranged, unquick = None, 0  # how far the slow scan saw the board scroll, and how often three() failed with that
     bombed, flipped, starry, lost = (None, 0, 0), False, None, 0  # defaults for the tests, which skip __init__
@@ -965,6 +1007,11 @@ class Player:
                     self.measure(top, low, down)
                 if self.depth:
                     print('  %d rows' % (12 + self.tall()), flush=True)
+            elif whole and k > 9 and not self.depth and not blank:  # only a strip shows in both views, and it can look alike by chance (level 543)
+                self.measure(top, low, down)
+                if not self.depth or self.tall() != k:
+                    print('  joined at %d, measured %s' % (k, self.tall() or 'nothing'), flush=True)
+                    return None, 0
         if self.tall() >= 13:
             o = max(self.depth, key=self.depth.get)[1]
             if not top[0] or not low[0] or top[1] > 1 or abs(low[1] - o) > 1:
@@ -1325,6 +1372,7 @@ class Player:
         line, done, same, dead, (last, tried), self.ended = [], 0, 0, set(), self.ended, (None, None)
         began, misses, self.covered = time.time(), 0, False
         age, hopped = 3, False  # matches since the slime came where it is (not known at first)
+        board_of_dead = None  # the board for which dead is meant: it must outlast a round in which last is forgotten
         for turn in range(60):
             seen = self.survey(turn % 2 == 0)
             if self.covered:
@@ -1358,15 +1406,18 @@ class Player:
                 whole = aim(whole)
             same = same + 1 if whole == last else 0
             last = whole
-            if not same:
-                dead = set()
-            elif self.fresh((None, None, views[-1][3]))[0] is not None:  # not refused: the video had frozen
+            if not same and whole != board_of_dead:
+                dead, board_of_dead = set(), whole
+            elif same and self.fresh((None, None, views[-1 if self.showing is None else self.showing][3]))[0] is not None:  # not refused: the video had frozen
                 last, line = None, []
                 continue
-            elif tried:
+            elif same and tried:
                 self.refuse(dead, tried, whole, [v[3] for v in views])
                 if self.resync():
                     return done
+                if not self.huge and self.tall() in (10, 11, 12):  # the two views may have been joined at a wrong row: measure again
+                    self.depth, self.unmeasured, last, line = {}, 0, None, []
+                    continue
             if same == 6:
                 print('HUGE: matches do not go', flush=True)
                 break
@@ -1426,6 +1477,19 @@ class Player:
                   '%d matches to go' % len(line) if sure else 'no way found', ', '.join('%s %.1f' % (k, v) for k, v in sorted(SPENT.items()) if k[:4] in ('look', 'shot', 'tap', 'tap ', 'thin', 'join'))), flush=True)
             if not line:
                 break
+            key = str(whole), line[0][1]
+            self.rounds = [q for q in self.rounds if q != key][-40:] + [q for q in self.rounds if q == key] + [key]
+            often = self.rounds.count(key)
+            if often > 1:
+                print('HUGE: the same board and match for the %d. time: %s' % (often, [pair for _, pair in line][:6]), flush=True)
+            if often > 2:  # whatever the reason is, not once more: these matches do not go
+                self.rounds = [q for q in self.rounds if q != key]
+                dead |= {q for _, pair in line for q in (tuple(pair), tuple(pair[::-1]))}
+                self.depth, self.huge, self.ranged, self.unmeasured, self.refused = {}, False, None, 0, self.refused + 1
+                line = []
+                if self.resync():
+                    return done
+                continue
             tried = None  # the first match tapped
             j = self.showing if self.showing is not None else len(views) - 1  # the view that shows
             now = views[j][0], views[j][1]
@@ -1781,6 +1845,7 @@ class Player:
         self.unmeasured, self.unquick, self.ranged = 0, 0, None
         self.rescues, self.depth, self.flat, self.huge = 0, {}, 0, False
         self.left, self.lost, self.paid, self.struck, self.refused, self.synced, self.slips = 99, 0, False, 0, 0, 0, 0
+        self.rounds = ()
         json.dump({'level': self.level, 'counted': True, 'hammers': self.hammers, 'coins': self.coins}, open(STATE, 'w'))
         self.wins += 1
         out = self.sh.ask("dumpsys battery | grep -E 'level|temperature'").split()
@@ -1862,6 +1927,7 @@ class Player:
                         clock, begun = now - begun, now
                         LUCK[0] = min(LUCK[0] + 1, 3)
                         self.lost, self.left, self.paid, self.struck, self.refused, self.synced, self.slips = self.lost + 1, 99, False, 0, 0, 0, 0
+                        self.rounds = ()
                         self.depth, self.huge, self.ranged, self.unquick = {}, False, None, 0  # after a restart in the middle of a try the board scrolled less far than this one
                         print('FAILED level %d after %d matches, %.0fs: trying again' % (self.level, moves, clock), flush=True)
                         for k, (m, x) in enumerate(film[-24:]):  # what led to it
