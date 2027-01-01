@@ -64,12 +64,15 @@ def crowned(a):
     from scipy import ndimage as nd
     box = a[172:220, 168:372]
     tick = (np.abs(box - (96, 216, 28)).sum(2) < 60)
+    top = a[158:220, 168:372]
+    gold = (top[..., 0] > 200) & (top[..., 1] > 130) & (top[..., 2] < 90)  # the crown: a blue slime has none, and was taken for a 4 now and then (550)
     out = set()
     for k, color in enumerate(COLORS):
         lab, n = nd.label(np.abs(box - color).sum(2) < 60)
         for m, (sy, sx) in enumerate(nd.find_objects(lab)):
             part = lab[sy, sx] == m + 1
-            if 100 < part.sum() and 17 <= part.shape[0] <= 32 and part.shape[1] <= 26 and tick[:, sx.start:sx.stop + 14].sum() < 40:
+            if 100 < part.sum() and 17 <= part.shape[0] <= 32 and part.shape[1] <= 26 and tick[:, sx.start:sx.stop + 14].sum() < 40 and \
+                    gold[sy.start:sy.start + 18, max(sx.start - 3, 0):sx.stop + 3].sum() >= 20:
                 out.add(digit(part, k + 1))
     return out
 
@@ -86,11 +89,18 @@ def hat_wants(a, y, x):
     run = np.split(rows, np.nonzero(np.diff(rows) > 1)[0] + 1)[-1]  # the hat bounces: its writing gets lower and higher
     t = t[run[0]:run[-1] + 1]
     xs = np.nonzero(t.any(0))[0]
-    if not 6 <= len(run) <= 15 or not 18 <= xs[-1] - xs[0] <= 28:
+    wide = xs[-1] - xs[0]
+    if not 6 <= len(run) <= 15 or not 14 <= wide <= 28:
         return None
     t = t[np.linspace(0, len(t) - 1, 12).round().astype(int)].astype(int)
-    got = [min((np.abs(k - part).sum(), d) for d, k in HATS) for part in (t[:, xs[0]:xs[0] + 9], t[:, xs[-1] - 8:xs[-1] + 1])]
-    return got[1][1] - got[0][1] if max(f for f, _ in got) < 32 and 0 <= got[1][1] - got[0][1] <= 8 else None
+    have = min((np.abs(k - t[:, xs[0]:xs[0] + 9]).sum(), d) for d, k in HATS)
+    if wide < 18 and have[1] != 1:  # only "1/7" and "1/8" are that narrow, and the "/" spoils the comparison then
+        thin = [np.ptp(np.nonzero(q)[0]) + 1 if q.any() else 0 for q in t[:, xs[0]:xs[0] + 5]]
+        have = (0, 1) if max(thin[3:9]) <= 4 else (99, 1)
+    last = t[:, xs[-1] - 6:xs[-1] + 1]  # the second number without the "/": an 8 is wide below, a 7 only a stroke
+    spans = [np.ptp(np.nonzero(q)[0]) + 1 if q.any() else 0 for q in last[6:11]]
+    full = 8 if np.median(spans) >= 5 else 7 if 0 < np.median(spans) <= 4 and last[0].sum() + last[1].sum() >= 6 else 0
+    return full - have[1] if full and have[0] < 28 and have[1] <= full else None
 
 def slime_goal(a):
     """How many slimes the target box still asks for (3 if the number cannot be read)."""
@@ -358,7 +368,7 @@ def read(a, rows=12, whole=False, o=0):
                     end -= 1
                 out[r] = [HOLE if v == BLANK and plain[r, c] and c < end else v for c, v in enumerate(row)]
     for r, c in green_hats:  # the solver fills them first: a full one throws new grass on the board
-        near = sum(out[y][x] not in (BLANK, WALL) for y in range(max(r - 1, 0), min(r + 2, len(out))) for x in range(max(c - 1, 0), min(c + 2, COLS))) - 1 if r < len(out) else 0
+        near = sum(out[y][x] not in (BLANK, WALL) for y in range(max(r - 1, 0), min(r + 2, len(out))) for x in range(max(c - 1, 0), min(c + 2, COLS))) if r < len(out) else 0
         n = hat_wants(a, ys[r, 20], xs[c, 20])
         if r < len(out):
             out[r][c] = HAT - max(min(near, 8) if n is None else n, 1)
@@ -1932,6 +1942,7 @@ class Player:
         os.makedirs(os.path.join(HERE, 'new'), exist_ok=True)
         seq, past, known, moves, locked = 0, [], {}, 0, 0
         film, line, offset = [], [], 0
+        deep = False  # a look further down was empty: leave the board to finish()
         way, looks = 1, 0  # which way to scroll next, and scrolls since the last match
         pending, fails, banned, hold = {}, {}, {}, 0.0  # cells tapped a moment ago; pairs that did not go
         perch, landed = None, 0  # column and number of the slime on a low board, and the matches made when it came there
@@ -2220,15 +2231,23 @@ class Player:
                         if goals(x) <= 5 and len(pairs(x)) <= 3:
                             todo = todo[:k + 1 if pairs(x) or not k else k]  # time to think about a hammer, with a match left
                             break
-                if scrolls and not hold and not todo and asked != moves and not any(now - t < 0.8 for t, _ in pending.values()):
-                    moves += self.finish()
-                    asked, looks = moves, 4  # if that did nothing, across() is next
+                if scrolls and not hold and (not todo or deep) and asked != moves and not any(now - t < 0.8 for t, _ in pending.values()):
+                    was, deep = self.left, False
+                    made = self.finish()
+                    moves += made
+                    if self.half:  # brief() may leave the board half a scroll down, where it can look like a low one that does not scroll (550)
+                        self.look(False)
+                        self.half = False
+                    asked, looks = (-1, 0) if made and self.left < was else (moves, 4)  # it stops after 60 looks: go on while goals go. Else across() is next
                     if self.restarted:
                         self.restarted, opened, begun = False, time.time(), time.time()
                     offset, past, pending, known, alive = -1, [], {}, {}, time.time()
                     continue
                 if scrolls and not hold and not todo and looks == 4 and not any(now - t < 0.8 for t, _ in pending.values()):
                     looks = 0 if self.across(slimes) else 5
+                    if self.half:
+                        self.look(False)
+                        self.half = False
                     if looks and not STARS[0]:  # nothing left on the whole board: try the starfish
                         STARS[0], looks = True, 0
                     time.sleep(0.5)
@@ -2244,6 +2263,8 @@ class Player:
                             way = -way
                         looks += 1
                         offset, past, pending, known, alive = -1, [], {}, {}, time.time()
+                    elif empty_view(a) and not button(a):  # fewer rows than the level can scroll: this look would be repeated for ever. finish() sees them all
+                        looks, deep, asked = looks + 1, True, -1 if asked != moves else asked
                     continue
                 if todo and (gain(see, todo[0]) or len(todo) > 1 or not pending or line):
                     film = film[-40:] + [(moves, im)]
