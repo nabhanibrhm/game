@@ -746,7 +746,9 @@ def selected(a):
                 continue
             rim = np.concatenate([t[:4].reshape(-1, 3), t[-4:].reshape(-1, 3), t[4:-4, :4].reshape(-1, 3), t[4:-4, -4:].reshape(-1, 3)])
             m = np.median(rim, 0)
-            if min(np.abs(m - (105, 62, 114)).sum(), np.abs(m - (74, 137, 69)).sum()) < 20:  # plain, grass
+            t = a[y - 26:y + 27, x - 26:x + 27]
+            bare = all(np.abs(np.median(q.reshape(-1, 3), 0) - (105, 62, 114)).sum() < 40 for q in (t[:5, :5], t[:5, -5:], t[-5:, :5], t[-5:, -5:]))  # not three: sparks look light too
+            if bare or np.abs(m - (74, 137, 69)).sum() < 20:  # the corners are light: plain or on a lily pad; grass covers them
                 out.append((X0 + DX * c, 2 * y))
     return out
 
@@ -754,6 +756,8 @@ class Player:
     lost, paid, synced, reopened = 0, False, 0, 0.0
     vain = 99  # with this many rows or more brief() is not tried again
     low, half = (None, 99), False  # the try and the rows of its board in the last survey(); whether its second view is only half a scroll down
+    mate = False  # the next tap is the second number of a match, after a scroll
+    locks = ()  # matches of this try that did not go: (the pair, its numbers, rows with numbers then)
     rounds = ()  # the boards of this try on which the same first match was tapped: how often, see finish_huge()
     hunt = False  # whether the goal is a crowned number that only a ring can show
     ranged, unquick = None, 0  # how far the slow scan saw the board scroll, and how often three() failed with that
@@ -815,6 +819,9 @@ class Player:
     def cleared(self, spots):
         """The taps for a match, if a number is selected already (by a swipe that began on it, or a tap that got lost)."""
         (a, t), self.seen = self.seen, None
+        mate, self.mate = self.mate, False
+        if mate:  # the first number of this match was tapped in the other view: it is meant to be selected
+            return spots
         if time.time() - t > 3 or len(spots) < 2 or not all(500 < y < 1880 for _, y in spots[:2]):
             return spots
         near = lambda p, q: abs(p[0] - q[0]) < 30 and abs(p[1] - q[1]) < 30
@@ -1195,13 +1202,14 @@ class Player:
             same = same + 1 if whole == last else 0
             last = whole
             if not same:
-                dead = set()
+                dead = self.blocked(whole)
             elif self.fresh((None, None, views[down][2]))[0] is not None:  # not refused: the video had frozen
                 last, line, moved = None, [], True
                 views[down] = self.edge(self.look(down))
                 continue
             elif tried:
                 self.refuse(dead, tried, whole, (top[2], low[2]))
+                self.block([q for q in (tuple(tried), tuple(tried[::-1])) if q in dead], whole)
                 if self.resync():
                     return done
             if same == 6:
@@ -1237,8 +1245,15 @@ class Player:
             print('FINISH: %.0fs, %d goals, %d rows, %s' % (time.time() - began, goals(whole), len(whole), '%d matches to go' % len(line) if sure else 'no way found'), flush=True)
             if not line:
                 break
+            if self.again(whole, line):  # two readings of the board that take turns are never the same twice in a row (level 646)
+                line, last, tried, moved = [], None, None, True
+                if self.resync():
+                    return done
+                if self.huge:
+                    return done + self.finish_huge()
+                continue
             tried = line[0][1]
-            moved = same > 0
+            moved = same > 0 or self.refused > 0  # after a refusal the half out of view is not taken for granted
             spots = []  # taps for the view that shows, sent together: each call takes 0.2 s
             for i, (x, pair) in enumerate(line):
                 fits = [d for d in (down, not down) if all(r >= k if d else r < len(top[0]) for r, c in pair)]
@@ -1247,12 +1262,13 @@ class Player:
                         self.tap(spots)
                     spots, down = [], fits[0]
                     self.look(down)
-                for cell in sorted(pair, reverse=down):
+                for second, cell in enumerate(sorted(pair, reverse=down)):
                     if not (cell[0] >= k if down else cell[0] < len(top[0])):
                         if spots:
                             self.tap(spots)
                         spots, down = [], not down
                         self.look(down)
+                        self.mate = bool(second)
                     spots.append(self.spot(*cell, k, down, low[1] if down else top[1]))
                 if len(spots) >= 12 or empties(x, pair):
                     self.tap(spots)
@@ -1358,6 +1374,12 @@ class Player:
         if sum(x > 0 and y > 0 and x != y or (x > 0) != (y > 0) for r, q in zip(v[0][k:], w[0]) for x, y in zip(r, q)) > 2:
             return None
         return [(0, v[1], v[0], v[2]), (k, w[1], w[0], w[2])]
+
+    def home(self):
+        """Back to the top: brief() may leave the board half a scroll down, where play() takes it for a low one that does not scroll (550)."""
+        if self.half:
+            self.look(False)
+            self.half = False
 
     def survey(self, down=True):
         """Pages through a board of any height. Returns the whole board and its views (first row, offset, rows, picture),
@@ -1507,12 +1529,13 @@ class Player:
             same = same + 1 if whole == last else 0
             last = whole
             if not same and whole != board_of_dead:
-                dead, board_of_dead = set(), whole
+                dead, board_of_dead = self.blocked(whole), whole
             elif same and self.fresh((None, None, views[-1 if self.showing is None else self.showing][3]))[0] is not None:  # not refused: the video had frozen
                 last, line = None, []
                 continue
             elif same and tried:
                 self.refuse(dead, tried, whole, [v[3] for v in views])
+                self.block([q for q in (tuple(tried), tuple(tried[::-1])) if q in dead], whole)
                 if self.resync():
                     return done
                 if not self.huge and self.tall() in (10, 11, 12):  # the two views may have been joined at a wrong row: measure again
@@ -1577,15 +1600,8 @@ class Player:
                   '%d matches to go' % len(line) if sure else 'no way found', ', '.join('%s %.1f' % (k, v) for k, v in sorted(SPENT.items()) if k[:4] in ('look', 'shot', 'tap', 'tap ', 'thin', 'join'))), flush=True)
             if not line:
                 break
-            key = str(whole), line[0][1]
-            self.rounds = [q for q in self.rounds if q != key][-40:] + [q for q in self.rounds if q == key] + [key]
-            often = self.rounds.count(key)
-            if often > 1:
-                print('HUGE: the same board and match for the %d. time: %s' % (often, [pair for _, pair in line][:6]), flush=True)
-            if often > 2:  # whatever the reason is, not once more: these matches do not go
-                self.rounds = [q for q in self.rounds if q != key]
+            if self.again(whole, line):
                 dead |= {q for _, pair in line for q in (tuple(pair), tuple(pair[::-1]))}
-                self.depth, self.huge, self.ranged, self.unmeasured, self.refused = {}, False, None, 0, self.refused + 1
                 line = []
                 if self.resync():
                     return done
@@ -1613,7 +1629,7 @@ class Player:
                     pair = next((p for p in can if all(shows(r, now) for r, c in p)), None) or part[0]
                     if free and pair not in can and pair is not part[-1]:
                         pair = can[0] if can else part[0]
-                    for cell in sorted(pair, key=lambda q: not shows(q[0], now)):
+                    for second, cell in enumerate(sorted(pair, key=lambda q: not shows(q[0], now))):
                         if not shows(cell[0], now):
                             send()
                             fits = [n for n in range(len(views)) if shows(cell[0], views[n][:2])]
@@ -1630,6 +1646,7 @@ class Player:
                                 print('HUGE: row %d does not show' % cell[0], flush=True)
                                 lost, age, hopped = True, 3, False
                                 break
+                            self.mate = bool(second)
                         queue.append((X0 + DX * cell[1], max(min(Y0 + DY * (cell[0] - now[0]) + 2 * now[1], 1886), 504)))
                         if len(queue) >= 12:
                             send()
@@ -1863,6 +1880,32 @@ class Player:
         self.behind(shot)
         return self.hammers < had
 
+    def block(self, pairs, whole, sure=False):
+        """Remembers matches that did not go twice, also when the board has changed elsewhere or is read another way in between.
+        Once may have been a lost tap or a late picture."""
+        rows = sum(any(row) for row in whole)
+        new = [(q, tuple(whole[r][c] % 10 for r, c in q), rows) for q in pairs if all(r < len(whole) for r, _ in q)]
+        self.locks = list(self.locks) + new * (2 if sure else 1)
+
+    def blocked(self, whole):
+        """Those of them that are still there."""
+        rows = sum(any(row) for row in whole)
+        return {q for q, v, n in set(self.locks) if self.locks.count((q, v, n)) > 1 and n == rows and all(r < len(whole) for r, _ in q) and tuple(whole[r][c] % 10 for r, c in q) == v}
+
+    def again(self, whole, line):
+        """True if this board with this first match comes for the third time in a try: whatever the reason is, these matches do not go."""
+        key = str(whole), line[0][1]
+        self.rounds = [q for q in self.rounds if q != key][-40:] + [q for q in self.rounds if q == key] + [key]
+        often = self.rounds.count(key)
+        if often > 1:
+            print('the same board and match for the %d. time: %s' % (often, [pair for _, pair in line][:6]), flush=True)
+        if often < 3:
+            return False
+        self.rounds = [q for q in self.rounds if q != key]
+        self.block([tuple(line[0][1]), tuple(line[0][1][::-1])], whole, True)
+        self.depth, self.huge, self.ranged, self.unmeasured, self.refused = {}, False, None, 0, self.refused + 1
+        return True
+
     def refuse(self, dead, pair, whole, pics):
         """Notes a match that was tapped but did not go, so that another one is tried."""
         print('  did not go: %s, a %s and a %s, selected %s' % (pair, *[whole[r][c] for r, c in pair], [selected(a) for a in pics]), flush=True)
@@ -1924,6 +1967,7 @@ class Player:
             self.refused = 0
             return False
         self.refused, self.synced, self.restarted, self.covered, self.depth, self.huge, self.ranged = 0, self.synced + 1, True, True, {}, False, None
+        self.locks = self.rounds = ()
         print('RESYNC: matches are refused, restarting the game, %d goals left' % self.left, flush=True)
         return self.reopen()
 
@@ -1945,7 +1989,7 @@ class Player:
         self.unmeasured, self.unquick, self.ranged = 0, 0, None
         self.rescues, self.depth, self.flat, self.huge = 0, {}, 0, False
         self.left, self.lost, self.paid, self.struck, self.refused, self.synced, self.slips = 99, 0, False, 0, 0, 0, 0
-        self.rounds = ()
+        self.rounds = self.locks = ()
         json.dump({'level': self.level, 'counted': True, 'hammers': self.hammers, 'coins': self.coins}, open(STATE, 'w'))
         self.wins += 1
         out = self.sh.ask("dumpsys battery | grep -E 'level|temperature'").split()
@@ -2028,7 +2072,7 @@ class Player:
                         clock, begun = now - begun, now
                         LUCK[0] = min(LUCK[0] + 1, 3)
                         self.lost, self.left, self.paid, self.struck, self.refused, self.synced, self.slips = self.lost + 1, 99, False, 0, 0, 0, 0
-                        self.rounds = ()
+                        self.rounds = self.locks = ()
                         self.depth, self.huge, self.ranged, self.unquick = {}, False, None, 0  # after a restart in the middle of a try the board scrolled less far than this one
                         print('FAILED level %d after %d matches, %.0fs: trying again' % (self.level, moves, clock), flush=True)
                         for k, (m, x) in enumerate(film[-24:]):  # what led to it
@@ -2189,8 +2233,13 @@ class Player:
                 early = not slimes and now - max(opened, closed) > OFFER  # an offer may still pop up before that
                 if scrolls and not hold and moves - asked >= 8 and (goals(see) or early) and \
                         (early or moves >= 55 and sum(v > 0 for row in see for v in row) <= 60) and not any(now - t < 0.8 for t, _ in pending.values()):
-                    moves += self.finish()
-                    asked = moves
+                    was = self.left
+                    made = self.finish()
+                    moves += made
+                    self.home()
+                    asked, deep = moves, False
+                    if made and (self.ended[0] or self.left < was):  # it has stopped with goals left, perhaps after a lost tap: look at the whole
+                        asked, deep = -1, True  # board again. Matches from the part that shows lost level 672, which was as good as won
                     if self.restarted:
                         self.restarted, opened, begun = False, time.time(), time.time()
                     offset, past, pending, known, alive = -1, [], {}, {}, time.time()
@@ -2263,19 +2312,16 @@ class Player:
                     was, deep = self.left, False
                     made = self.finish()
                     moves += made
-                    if self.half:  # brief() may leave the board half a scroll down, where it can look like a low one that does not scroll (550)
-                        self.look(False)
-                        self.half = False
-                    asked, looks = (-1, 0) if made and self.left < was else (moves, 4)  # it stops after 60 looks: go on while goals go. Else across() is next
+                    self.home()
+                    deep = bool(made and (self.ended[0] or self.left < was))
+                    asked, looks = (-1, 0) if deep else (moves, 4)  # it stops after 60 looks: go on while goals go. Else across() is next
                     if self.restarted:
                         self.restarted, opened, begun = False, time.time(), time.time()
                     offset, past, pending, known, alive = -1, [], {}, {}, time.time()
                     continue
                 if scrolls and not hold and not todo and looks == 4 and not any(now - t < 0.8 for t, _ in pending.values()):
                     looks = 0 if self.across(slimes) else 5
-                    if self.half:
-                        self.look(False)
-                        self.half = False
+                    self.home()
                     if looks and not STARS[0]:  # nothing left on the whole board: try the starfish
                         STARS[0], looks = True, 0
                     time.sleep(0.5)

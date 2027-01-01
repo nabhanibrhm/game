@@ -198,6 +198,27 @@ More weight on slimes changed nothing (60 boards).
 - **Thinking time**: stays at 1 s (`PONDER`). In 60 made-up levels 1 s won 45 and 2 s won 49, which is within chance. Idea, not built: 2 s from the
   second try on.
 
+### Blue hats (from level 651)
+
+A blue hat with a snowflake and a counter ("7/8"), also in the target box. It fills as numbers in the 8 cells around it go; a full one flies off, the
+target drops by 1 and ice lands on three tiles elsewhere, rings included (three each time is assumed). Until 23:18 on 2027-01-01 the bot took it for a
+slime that hides its number: "0 goals" while the target still wanted hats, first tries lost on 658, 662, 663 and twice on 667.
+
+- Code: `MAGIC - n` (-110 - n) wants n more; the solver fills them first and the bot looks again after each full one. `nummatch.py` and `planner.py` belong together.
+- `nm_lab/simblue.py`, 96 made-up levels: fill first 92 won, last 84, as any goal 88, before 40.
+- The count in the target box is not read: every hat on the board is a goal.
+- Rings with ice on them count as ice now.
+
+### Levels 646 and 672 (2027-01-02)
+
+- **646**: `finish()` went round for over 2 minutes. The game refused a match of two 9s on lily pads and one stayed selected, which `selected()` did not see
+  on a pad. Now it does; a match refused twice is blocked for the try (`locks`), and the same board with the same match for the third time too
+  (`again()`, log: `the same board and match for the N. time`). Test: `nm_lab/lock646.py`.
+- **672**: lost although 11 matches would have won it. They had not gone, probably one lost tap (not proven); `play()` then tapped its own matches and
+  asked for a new scan only after 8. Now it scans again at once. In drawn variants 16 of 16 won, 8 before.
+- Hammers: still 2 a try at most. In 40 stuck endgames one was enough in 17, two in 3, three in 1.
+- Live since 00:21 (level 697). **Not yet seen at work on the phone.**
+
 ### Level 550 (2027-01-01)
 
 58 grass, 7 blue slimes, 5 green hats, much ice, 25 rows. Lost three times, won on the 4th try with a hammer (19:46). In simulation such levels are

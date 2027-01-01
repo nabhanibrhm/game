@@ -62,6 +62,7 @@ class Tall(n.Player):
                 s.L.match(q); s.m += 1
             else:
                 s.miss += 1
+                s.sel = q[1] if q[0] != q[1] and q[1][0] < len(s.L.b) and s.L.b[q[1][0]][q[1][1]][0] > 0 else None  # the second number stays selected, as on level 646
                 if os.environ.get('DBG') and s.miss < 4: print('MISS', q, [s.L.b[r][c][0] if r < len(s.L.b) else None for r, c in q], 'pos %.0f' % s.pos, file=sys.stderr)
     def look(s, low=None, unlike=None):
         if low is not None: s.tap([], s.drag(*((1780, 560) if low else (560, 1780))))
