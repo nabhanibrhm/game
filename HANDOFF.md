@@ -1,12 +1,15 @@
-# Handoff, 2027-01-01 12:34
+# Handoff, 2027-01-01 18:34
 
 ## Where things stand
 
 **Number Match: Ten Crush** (`net.happywit.numberblast`) - **the current game**, against friends' AI
-- Goal: first to reach **level 2001**. Now on **level 546** (`nummatch.json`), in the middle of a try with about 13 goals left. **The user said
-  stop at about 12:32 on 2027-01-01**; the bot is off, the level is open in the game. The user's rule before that: keep going until 15%
+- Goal: first to reach **level 2001**. Now on **level 550** (`nummatch.json`), in the middle of a try (449 s in, 28 goals left). **The user said
+  stop at about 18:34 on 2027-01-01**; the bot is off, the level is open in the game. The user's rule before that: keep going until 15%
   battery. Do not buy anything.
-- Battery 81%, 41 C at 12:33; it loses 5 to 6% an hour while playing on the laptop's USB.
+- Battery 43%, 43 C at 18:34. **The laptop's USB port does not charge the phone while the game is open**: 44% at 15:27 and still 44% at 18:14,
+  with the bot off. It needs a wall charger.
+- Levels 546 to 550 took 10 minutes (18:15 to 18:25) with one lost try (549, 4 goals left, no match left).
+- **Look at level 550 first**: after 449 s on the 21 rows the goals went up and down (29, 33, 29, 27, 26, 28). The cause was not looked into.
 - 3 hammers, 3 bombs, 930 coins. Paying coins is off (`PAY`).
 - Levels 538 to 546 took 58 minutes: 540 (18 minutes, won at the 4th try), 543 (a loop, 10 minutes) and 545 (23 minutes, 2nd try), see below.
 - Levels 500 to 538 took 58 minutes, with two lost tries (510, 525). Bombs took the last slime on 515 and 520 and both levels were won.
@@ -188,12 +191,13 @@ More weight on slimes changed nothing (60 boards).
 - In simulation that won no more levels (`nm_lab/sim540.py`: 22 of 36, 23 before). First sign only: 1.5 s thinking won 16 of 18, 0.5 s 10 to 12.
 - **Slow looks on a board that got shorter** (545 took 720 and 642 s): the slow scan went on over the level's whole scroll range of 17 rows with 11
   to 15 rows left. `brief()` now looks at the top only, and half a scroll further down if needed, once 16 rows or fewer are left. In simulation
-  about half the time at 11 to 16 rows. Installed at 15:34 on 2027-01-01, **not yet seen in a real level**: look for "1 views" or "2 views" in `HUGE:`.
+  about half the time at 11 to 16 rows. Installed at 15:34 on 2027-01-01; seen on 549: 2 views with 15 rows left.
 - **Ice is no goal**: the C solver counted every ice tile as one, but no target box asks for ice (about 30 to 60 boxes of levels 248 to 545 looked at, in two partly equal samples). Since
   15:56 only ice with grass or a wanted number below, ice that touches a yellow hat and ice that cannot be read count. A wanted number below ice is
-  5 less, like grass. Made-up levels like 540: 75 of 96 won instead of 62. **Not yet seen in a real level**: "0 goals" or a very low number in
+  5 less, like grass. Made-up levels like 540: 75 of 96 won instead of 62. Four levels (546 to 549) were won with it, no sign of trouble. "0 goals" or a very low number in
   the log while the target box still wants something would be the sign that it is wrong.
-- **Still to do**: the thinking time. Old rule, 36 levels: 0.5 s won 22, 1 s (`PONDER`, what the bot uses) 25, 1.5 s 29, 3 s 29.
+- **Thinking time**: stays at 1 s (`PONDER`). In 60 made-up levels 1 s won 45 and 2 s won 49, which is within chance. Idea, not built: 2 s from the
+  second try on.
 
 ### Levels 395 and 398
 
