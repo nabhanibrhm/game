@@ -75,7 +75,8 @@ after a level opens or an offer is closed, and then taps only once a screenshot 
 log says `something is over the board`). Costs about 9 s a level. `popup:` lines tell how long after the last button an offer was closed.
 
 Before that, the user decided on 2026-12-31: the bot may go on, and purchase authentication stays **off**. So "Slide to buy" is the
-only barrier. **If the sheet opens again: one Back, leave the bot off, commit and push, and ask.**
+only barrier. ~~If the sheet opens again: one Back, leave the bot off, commit and push, and ask.~~ **New rule from the user, 2027-01-03 01:21: if the sheet opens, close it (one Back, nothing tapped
+inside it), reopen the game and go on. Never buy anything.** Report it each time.
 
 ### Running it
 
